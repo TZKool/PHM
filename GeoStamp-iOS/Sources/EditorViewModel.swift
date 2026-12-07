@@ -1,0 +1,280 @@
+import UIKit
+import Combine
+import Photos
+
+/// 编辑页状态中枢，职责与安卓端 EditorViewModel 一致。
+@MainActor
+final class EditorViewModel: ObservableObject {
+
+    enum Panel: String, CaseIterable, Identifiable {
+        case template = "模板"
+        case style = "样式"
+        case content = "内容"
+        var id: String { rawValue }
+    }
+
+    @Published var templates: [Template] = []
+    @Published var template: Template?
+    @Published var style: WatermarkStyle?
+    @Published var preview: UIImage?
+    @Published var meta: PhotoMeta?
+    @Published var report: GeoReport?
+    @Published var geoState: GeoState = .idle
+    @Published var geoMessage: String = "导入照片后自动解析地址"
+    @Published var loadingPhoto = false
+    @Published var exporting = false
+    @Published var message: String?
+    @Published var lastExportURL: URL?
+    @Published var panel: Panel = .template
+    @Published var selected = true
+    @Published var thumbs: [String: UIImage] = [:]
+
+    let settings = SettingsStore.shared
+
+    private let resolver: GeoResolver
+    private let repo = TemplateRepository()
+    private var originalData: Data?
+
+    init() {
+        resolver = GeoResolver(settings: settings)
+        templates = repo.load()
+        let snapshot = settings.snapshot()
+        let initial = templates.first { $0.id == snapshot.lastTemplateId }
+            ?? templates.first { $0.id == "coords_panel" }
+            ?? templates.first
+        template = initial
+        style = initial.map { WatermarkStyle(templateId: $0.id) }
+        rebuildThumbs()
+    }
+
+    var ready: Bool { template != nil && style != nil && meta != nil }
+    var canExport: Bool { ready && originalData != nil && !exporting }
+    var hasKeys: Bool { !settings.keys.isEmpty }
+
+    func watermarkData() -> WatermarkData? {
+        guard let meta = meta, let style = style else { return nil }
+        return WatermarkData(
+            meta: meta, place: report?.best, report: report, style: style,
+            weather: settings.weather, temperature: settings.temperature
+        )
+    }
+
+    // MARK: 照片
+
+    func loadPhoto(_ data: Data) {
+        loadingPhoto = true
+        message = nil
+        lastExportURL = nil
+        Task {
+            let preview = await Task.detached { ExifService.previewImage(from: data, maxSize: 1080) }.value
+            let meta = await Task.detached { ExifService.readMeta(from: data) }.value
+            if let preview = preview {
+                originalData = data
+                self.preview = preview
+                self.meta = meta
+                rebuildThumbs()
+                if meta.hasGps {
+                    geoState = .loading
+                    geoMessage = "正在根据 GPS 解析地址…"
+                    await resolve(force: true)
+                } else {
+                    geoState = .noGps
+                    geoMessage = "这张照片没有 GPS 信息"
+                    report = nil
+                }
+            } else {
+                message = "这张照片读取失败，换一张试试"
+            }
+            loadingPhoto = false
+        }
+    }
+
+    // MARK: 模板与样式
+
+    func selectTemplate(_ id: String) {
+        guard let t = templates.first(where: { $0.id == id }) else { return }
+        template = t
+        var s = style ?? WatermarkStyle(templateId: id)
+        s.templateId = id
+        s.scale = 1; s.offsetX = 0; s.offsetY = 0
+        style = s
+        selected = true
+        settings.setLastTemplate(id)
+    }
+
+    func mutateStyle(_ block: (inout WatermarkStyle) -> Void) {
+        guard var s = style else { return }
+        block(&s)
+        style = s
+    }
+
+    func onTransform(dx: CGFloat, dy: CGFloat, zoom: CGFloat) {
+        mutateStyle { s in
+            s.scale = min(max(s.scale * zoom, 0.45), 2.2)
+            s.offsetX = min(max(s.offsetX + Float(dx), -0.45), 0.45)
+            s.offsetY = min(max(s.offsetY + Float(dy), -0.45), 0.45)
+        }
+    }
+
+    func resetPosition() {
+        mutateStyle { s in s.offsetX = 0; s.offsetY = 0; s.scale = 1 }
+    }
+
+    func setNote(_ v: String) { mutateStyle { $0.note = v } }
+    func setTitle(_ v: String) { mutateStyle { $0.title = v } }
+    func setCoordFormat(_ f: CoordFormat) { mutateStyle { $0.coordFormat = f } }
+    func setShowSeconds(_ v: Bool) { mutateStyle { $0.showSeconds = v } }
+    func setOpacity(_ v: Float) { mutateStyle { $0.opacity = min(max(v, 0.2), 1) } }
+    func setFontScale(_ v: Float) { mutateStyle { $0.fontScale = min(max(v, 0.7), 1.6) } }
+
+    // MARK: 逆地理
+
+    func resolve(force: Bool = true) async {
+        guard let meta = meta else { return }
+        if !meta.hasGps {
+            geoState = .noGps
+            geoMessage = "这张照片没有 GPS 信息，可手动输入坐标"
+            return
+        }
+        geoState = .loading
+        geoMessage = "正在比对多个地图服务…"
+        let r = await resolver.resolve(lat: meta.lat, lng: meta.lng, force: force)
+        report = r
+        if r.hasResult {
+            geoState = .done
+            geoMessage = "\(r.precisionLabel) · \(r.sourceLabel)"
+        } else {
+            geoState = .error
+            geoMessage = r.sourceLabel
+        }
+    }
+
+    func manualLocation(lat: Double, lng: Double) {
+        var m = meta ?? PhotoMeta()
+        m.latitude = lat
+        m.longitude = lng
+        m.hasGps = true
+        m.gpsFromNeighbor = false
+        meta = m
+        geoState = .loading
+        geoMessage = "正在解析手动输入的坐标…"
+        Task { await resolve(force: true) }
+    }
+
+    // MARK: 设置
+
+    func saveKey(_ providerId: String, _ value: String) {
+        settings.setKey(providerId, value)
+    }
+
+    func toggleProvider(_ id: String, on: Bool) {
+        var ids = settings.enabled
+        if on {
+            if !ids.contains(id) { ids.append(id) }
+        } else {
+            ids.removeAll { $0 == id }
+        }
+        settings.setEnabled(ids)
+    }
+
+    func setWeather(_ w: String, _ t: String) {
+        settings.setWeather(w, temperature: t)
+    }
+
+    // MARK: 导出
+
+    func export(share: Bool) {
+        guard let style = style, let template = template,
+              let data = originalData, let meta = meta,
+              let wd = watermarkData(), !exporting else { return }
+        exporting = true
+        message = nil
+        Task {
+            defer { exporting = false }
+            do {
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try Exporter.export(originalData: data, template: template, data: wd, style: style, meta: meta)
+                }.value
+                try await PhotoSaver.saveToPhotos(url: url)
+                lastExportURL = url
+                message = share ? "已保存到相册，可分享" : "已保存到相册"
+            } catch {
+                message = "导出失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    func dismissMessage() {
+        message = nil
+        lastExportURL = nil
+    }
+
+    // MARK: 缩略图
+
+    private var thumbBase: UIImage?
+
+    func rebuildThumbs() {
+        guard let preview = preview else { return }
+        let base = Self.scaled(preview, maxPixel: 300)
+        thumbBase = base
+        let list = templates
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var out: [String: UIImage] = [:]
+            for t in list {
+                if let img = Self.renderThumb(template: t, base: base) {
+                    out[t.id] = img
+                }
+            }
+            let result = out
+            await MainActor.run { self?.thumbs = result }
+        }
+    }
+
+    private static func scaled(_ image: UIImage, maxPixel: CGFloat) -> UIImage {
+        let longSide = max(image.size.width, image.size.height)
+        guard longSide > maxPixel else { return image }
+        let scale = maxPixel / longSide
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    private static func renderThumb(template: Template, base: UIImage?) -> UIImage? {
+        guard let base = base else { return nil }
+        let size = base.size
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = false
+        let style = WatermarkStyle(templateId: template.id)
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            base.draw(in: CGRect(origin: .zero, size: size))
+            let placement = WatermarkRenderer.placement(template: template, style: style, imageWidth: size.width, imageHeight: size.height)
+            WatermarkRenderer.draw(context: ctx.cgContext, template: template, data: WatermarkData(meta: PhotoMeta(), place: nil, report: nil, style: style), style: style, placement: placement)
+        }
+    }
+}
+
+/// 保存到系统相册（addOnly 权限即可）。
+enum PhotoSaver {
+    static func saveToPhotos(url: URL) async throws {
+        let status = await withCheckedContinuation { c in
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { s in c.resume(returning: s) }
+        }
+        guard status == .authorized || status == .limited else {
+            throw GeoError.message("没有相册写入权限，可在系统设置中开启")
+        }
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            PHPhotoLibrary.shared().performChanges {
+                let req = PHAssetCreationRequest.forAsset()
+                req.addResource(with: .photo, fileURL: url, options: nil)
+            } completionHandler: { ok, err in
+                if let err = err { c.resume(throwing: err) } else if ok { c.resume() } else {
+                    c.resume(throwing: GeoError.message("相册保存失败"))
+                }
+            }
+        }
+    }
+}

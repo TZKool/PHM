@@ -1,0 +1,769 @@
+import SwiftUI
+import PhotosUI
+
+@main
+struct GeoStampApp: App {
+    var body: some Scene {
+        WindowGroup {
+            EditorRoute()
+        }
+    }
+}
+
+// MARK: - 调色板（与安卓端一致）
+
+extension Color {
+    static let gsInk = Color(red: 0.043, green: 0.055, blue: 0.075)
+    static let gsSurface1 = Color(red: 0.078, green: 0.098, blue: 0.133)
+    static let gsSurface2 = Color(red: 0.114, green: 0.141, blue: 0.188)
+    static let gsAccent = Color(red: 1.0, green: 0.769, blue: 0)
+    static let gsAccentBlue = Color(red: 0.302, green: 0.639, blue: 1.0)
+    static let gsTextMain = Color(red: 0.949, green: 0.961, blue: 0.976)
+    static let gsTextDim = Color(red: 0.604, green: 0.647, blue: 0.710)
+}
+
+// MARK: - 编辑页
+
+struct EditorRoute: View {
+    @StateObject private var vm = EditorViewModel()
+
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var showSettings = false
+    @State private var showNote = false
+    @State private var showManual = false
+    @State private var showShare = false
+    @State private var noteDraft = ""
+    @State private var latDraft = ""
+    @State private var lngDraft = ""
+    @State private var lastDrag: CGSize = .zero
+    @State private var lastMag: CGFloat = 1
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            canvas
+            PanelTabs(panel: Binding(get: { vm.panel }, set: { vm.panel = $0 }))
+            panelBox
+        }
+        .background(Color.gsInk)
+        .preferredColorScheme(.dark)
+        .onChange(of: pickerItem) { item in
+            guard let item = item else { return }
+            pickerItem = nil
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    vm.loadPhoto(data)
+                } else {
+                    vm.message = "照片读取失败，换一张试试"
+                }
+            }
+        }
+        .alert("编辑备注", isPresented: $showNote) {
+            TextField("长按水印可编辑备注", text: $noteDraft)
+            Button("确定") { vm.setNote(noteDraft) }
+            Button("取消", role: .cancel) {}
+        }
+        .alert("手动输入坐标", isPresented: $showManual) {
+            TextField("纬度，如 39.9087", text: $latDraft)
+                .keyboardType(.decimalPad)
+            TextField("经度，如 116.3975", text: $lngDraft)
+                .keyboardType(.decimalPad)
+            Button("解析") { applyManual() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("没有 GPS 的照片可以手动填坐标，用五源比对解析地址")
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet(vm: vm)
+        }
+        .sheet(isPresented: $showShare) {
+            if let url = vm.lastExportURL {
+                ActivityView(items: [url])
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let msg = vm.message {
+                Text(msg)
+                    .font(.system(size: 12))
+                    .foregroundColor(Color.gsTextMain)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .background(Color.gsSurface1, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.gsSurface2))
+                    .padding(.bottom, 14)
+                    .onTapGesture { vm.dismissMessage() }
+                    .transition(.opacity)
+                    .task(id: msg) {
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        vm.dismissMessage()
+                    }
+            }
+        }
+    }
+
+    // MARK: 顶栏
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("经纬水印")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(Color.gsTextMain)
+                Text(vm.template?.name ?? "经纬水印")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color.gsTextDim)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                Image(systemName: "photo.badge.plus")
+                    .foregroundColor(Color.gsTextMain)
+            }
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape")
+                    .foregroundColor(Color.gsTextMain)
+            }
+            Button {
+                if vm.lastExportURL != nil { showShare = true }
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .foregroundColor(vm.lastExportURL != nil ? Color.gsTextMain : Color.gsTextDim)
+            }
+            .disabled(vm.lastExportURL == nil)
+            Button {
+                vm.export(share: false)
+            } label: {
+                if vm.exporting {
+                    ProgressView().tint(Color(red: 0.125, green: 0.102, blue: 0))
+                } else {
+                    Text("导出")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Color(red: 0.125, green: 0.102, blue: 0))
+                }
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
+            .background(vm.canExport ? Color.gsAccent : Color.gsAccent.opacity(0.35))
+            .cornerRadius(10)
+            .disabled(!vm.canExport)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    // MARK: 画布
+
+    private var canvas: some View {
+        GeometryReader { geo in
+            ZStack {
+                if vm.loadingPhoto {
+                    VStack(spacing: 12) {
+                        ProgressView().tint(Color.gsAccent)
+                        Text("正在读取照片…")
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.gsTextDim)
+                    }
+                } else if let preview = vm.preview {
+                    WatermarkCanvas(vm: vm, container: geo.size)
+                } else {
+                    EmptyState(pickerItem: $pickerItem, onManual: { showManual = true })
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .background(Color(red: 0.02, green: 0.027, blue: 0.039))
+        .cornerRadius(18)
+        .overlay(alignment: .top) {
+            GeoBadge(state: vm.geoState, message: vm.geoMessage)
+                .padding(.top, 10)
+        }
+        .overlay(alignment: .bottom) {
+            if vm.preview != nil {
+                Text("拖动调整位置 · 双指缩放 · 长按改备注")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color.white.opacity(0.6))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.4), in: Capsule())
+                    .padding(.bottom, 8)
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    // MARK: 面板
+
+    private var panelBox: some View {
+        Group {
+            switch vm.panel {
+            case .template: TemplatePanel(vm: vm)
+            case .style: StylePanel(vm: vm)
+            case .content: ContentPanel(vm: vm, onManual: { showManual = true }, onNote: {
+                noteDraft = vm.style?.note ?? ""
+                showNote = true
+            })
+            }
+        }
+        .frame(height: 232)
+        .background(Color.gsInk)
+    }
+
+    private func applyManual() {
+        guard let lat = Double(latDraft), let lng = Double(lngDraft),
+              abs(lat) <= 90, abs(lng) <= 180 else {
+            vm.message = "坐标格式不对，请检查后重试"
+            return
+        }
+        vm.manualLocation(lat: lat, lng: lng)
+    }
+}
+
+// MARK: - 画布与手势
+
+struct WatermarkCanvas: View {
+    @ObservedObject var vm: EditorViewModel
+    let container: CGSize
+
+    var body: some View {
+        let imageSize = vm.preview?.size ?? .zero
+        let fit = Self.aspectFitRect(imageSize, in: container)
+        let overlayScale = imageSize.width > 0 ? fit.width / imageSize.width : 0
+        return ZStack {
+            if let preview = vm.preview {
+                Image(uiImage: preview)
+                    .resizable()
+                    .scaledToFit()
+            }
+            WatermarkOverlay(
+                template: vm.template,
+                style: vm.style,
+                snapshot: vm.watermarkData(),
+                imageSize: imageSize
+            )
+            if vm.selected, let template = vm.template, let style = vm.style, overlayScale > 0 {
+                let p = WatermarkRenderer.placement(
+                    template: template, style: style,
+                    imageWidth: imageSize.width, imageHeight: imageSize.height
+                )
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Color.gsAccent, style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
+                    .background(Color.gsAccent.opacity(0.05))
+                    .frame(width: max(p.width * overlayScale, 24), height: max(p.height * overlayScale, 16))
+                    .position(
+                        x: fit.minX + (p.x + p.width / 2) * overlayScale,
+                        y: fit.minY + (p.y + p.height / 2) * overlayScale
+                    )
+            }
+        }
+        .frame(width: container.width, height: container.height)
+        .contentShape(Rectangle())
+        .gesture(dragGesture(imageSize).simultaneously(with: pinchGesture))
+        .onTapGesture { vm.selected.toggle() }
+        .onLongPressGesture(minimumDuration: 0.5) { vm.selected = true }
+    }
+
+    private func dragGesture(_ imageSize: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { v in
+                guard imageSize.width > 0 else { return }
+                let dx = (v.translation.width - lastDrag.width) / imageSize.width
+                let dy = (v.translation.height - lastDrag.height) / imageSize.height
+                vm.onTransform(dx: dx, dy: dy, zoom: 1)
+                lastDrag = v.translation
+            }
+            .onEnded { _ in lastDrag = .zero }
+    }
+
+    private var pinchGesture: some Gesture {
+        MagnificationGesture()
+            .onChanged { v in
+                if lastMag > 0 {
+                    vm.onTransform(dx: 0, dy: 0, zoom: v / lastMag)
+                }
+                lastMag = v
+            }
+            .onEnded { _ in lastMag = 1 }
+    }
+
+    static func aspectFitRect(_ imageSize: CGSize, in container: CGSize) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0,
+              container.width > 0, container.height > 0 else { return .zero }
+        let s = min(container.width / imageSize.width, container.height / imageSize.height)
+        let w = imageSize.width * s
+        let h = imageSize.height * s
+        return CGRect(x: (container.width - w) / 2, y: (container.height - h) / 2, width: w, height: h)
+    }
+}
+
+/// 水印层：按预览图等尺寸渲染透明位图，叠在对齐的框上，实时跟随样式变化。
+struct WatermarkOverlay: View {
+    let template: Template?
+    let style: WatermarkStyle?
+    let snapshot: WatermarkData?
+    let imageSize: CGSize
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image = image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            }
+        }
+        .task(id: renderKey) {
+            guard let template = template, let style = style, let data = snapshot,
+                  imageSize.width > 0 else {
+                image = nil
+                return
+            }
+            let size = imageSize
+            let tpl = template
+            let st = style
+            let d = data
+            let rendered = await Task.detached(priority: .userInitiated) {
+                WatermarkRenderer.renderWatermarkOnly(template: tpl, data: d, style: st, imageSize: size)
+            }.value
+            self.image = rendered
+        }
+    }
+
+    private var renderKey: String {
+        let d = snapshot
+        return [
+            template?.id ?? "-",
+            String(style?.scale ?? 0),
+            String(style?.offsetX ?? 0),
+            String(style?.offsetY ?? 0),
+            String(style?.opacity ?? 0),
+            String(style?.fontScale ?? 0),
+            style?.coordFormat.rawValue ?? "-",
+            String(style?.showSeconds ?? false),
+            style?.title ?? "",
+            style?.note ?? "",
+            d?.report?.mergedAddress ?? "",
+            d?.weather ?? "",
+            d?.temperature ?? "",
+            String(d?.meta.takenAtMs ?? 0),
+        ].joined(separator: "|")
+    }
+}
+
+// MARK: - 状态徽标 / 空状态 / 面板 Tab
+
+struct GeoBadge: View {
+    let state: GeoState
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if state == .loading {
+                ProgressView().scaleEffect(0.6).frame(width: 14, height: 14)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 11))
+                    .foregroundColor(tint)
+            }
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundColor(tint)
+                .lineLimit(2)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.55), in: Capsule())
+        .overlay(Capsule().strokeBorder(tint.opacity(0.35)))
+        .padding(.horizontal, 16)
+    }
+
+    private var tint: Color {
+        switch state {
+        case .done: return Color.gsAccentBlue
+        case .error: return Color(red: 1, green: 0.45, blue: 0.42)
+        case .noGps: return Color.gsTextDim
+        default: return Color.gsTextMain
+        }
+    }
+
+    private var icon: String {
+        switch state {
+        case .done: return "checkmark.seal"
+        case .error: return "exclamationmark.triangle"
+        case .noGps: return "location.slash"
+        default: return "location"
+        }
+    }
+}
+
+struct PanelTabs: View {
+    @Binding var panel: EditorViewModel.Panel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(EditorViewModel.Panel.allCases) { p in
+                Button {
+                    panel = p
+                } label: {
+                    Text(p.rawValue)
+                        .font(.system(size: 13, weight: panel == p ? .semibold : .regular))
+                        .foregroundColor(panel == p ? Color(red: 0.125, green: 0.102, blue: 0) : Color.gsTextDim)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(panel == p ? Color.gsAccent : Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+struct EmptyState: View {
+    @Binding var pickerItem: PhotosPickerItem?
+    let onManual: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "photo.badge.plus")
+                .font(.system(size: 34))
+                .foregroundColor(Color.gsAccent)
+                .frame(width: 74, height: 74)
+                .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 22))
+            Text("导入照片，自动生成经纬度水印")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(Color.gsTextMain)
+            Text("读取照片 EXIF 中的 GPS 与拍摄时间，\n多源逆地理解析后写入地址，全程本地处理。")
+                .font(.system(size: 12))
+                .foregroundColor(Color.gsTextDim)
+                .multilineTextAlignment(.center)
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                HStack(spacing: 6) {
+                    Image(systemName: "photo.on.rectangle")
+                    Text("从相册选择")
+                }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(Color(red: 0.125, green: 0.102, blue: 0))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(Color.gsAccent, in: RoundedRectangle(cornerRadius: 12))
+            }
+            Button {
+                onManual()
+            } label: {
+                Text("没有 GPS？手动输入坐标")
+                    .font(.system(size: 12))
+                    .foregroundColor(Color.gsAccentBlue)
+            }
+        }
+        .padding(24)
+    }
+}
+
+struct TemplatePanel: View {
+    @ObservedObject var vm: EditorViewModel
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 8) {
+                ForEach(vm.templates, id: \.id) { t in
+                    Button {
+                        vm.selectTemplate(t.id)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Group {
+                                if let img = vm.thumbs[t.id] {
+                                    Image(uiImage: img)
+                                        .resizable()
+                                        .scaledToFill()
+                                } else {
+                                    Color.gsSurface2
+                                }
+                            }
+                            .frame(width: 128, height: 76)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(vm.template?.id == t.id ? Color.gsAccent : Color.clear, lineWidth: 1.5)
+                            )
+                            Text(t.name)
+                                .font(.system(size: 11))
+                                .foregroundColor(vm.template?.id == t.id ? Color.gsAccent : Color.gsTextDim)
+                                .lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+struct StylePanel: View {
+    @ObservedObject var vm: EditorViewModel
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 14) {
+                sliderRow("整体大小", value: Binding(
+                    get: { Double(vm.style?.scale ?? 1) },
+                    set: { vm.mutateStyle { $0.scale = Float(min(max($0.scale, 0.45), 2.2)) } }
+                ), in: 0.45...2.2)
+                sliderRow("不透明度", value: Binding(
+                    get: { Double(vm.style?.opacity ?? 1) },
+                    set: { vm.mutateStyle { $0.opacity = Float(min(max($0.opacity, 0.2), 1)) } }
+                ), in: 0.2...1)
+                sliderRow("字号缩放", value: Binding(
+                    get: { Double(vm.style?.fontScale ?? 1) },
+                    set: { vm.mutateStyle { $0.fontScale = Float(min(max($0.fontScale, 0.7), 1.6)) } }
+                ), in: 0.7...1.6)
+                Button {
+                    vm.resetPosition()
+                } label: {
+                    Text("重置位置与大小")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.gsAccentBlue)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+        }
+    }
+
+    private func sliderRow(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.system(size: 12)).foregroundColor(Color.gsTextDim)
+                Spacer()
+                Text(String(format: "%.2f", value.wrappedValue))
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundColor(Color.gsTextMain)
+            }
+            Slider(value: value, in: range)
+                .tint(Color.gsAccent)
+        }
+    }
+}
+
+struct ContentPanel: View {
+    @ObservedObject var vm: EditorViewModel
+    let onManual: () -> Void
+    let onNote: () -> Void
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                fieldRow("标题", text: Binding(
+                    get: { vm.style?.title ?? "" },
+                    set: { vm.setTitle($0) }
+                ), placeholder: "现场记录")
+                HStack(spacing: 8) {
+                    fieldRow("备注", text: Binding(
+                        get: { vm.style?.note ?? "" },
+                        set: { vm.setNote($0) }
+                    ), placeholder: "长按水印可编辑备注")
+                    Button {
+                        onNote()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.gsAccentBlue)
+                    }
+                    .buttonStyle(.borderless)
+                }
+                HStack(spacing: 8) {
+                    fieldRow("天气", text: Binding(
+                        get: { vm.settings.weather },
+                        set: { vm.setWeather($0, vm.settings.temperature) }
+                    ), placeholder: "晴")
+                    HStack(spacing: 6) {
+                        Text("温度")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color.gsTextDim)
+                        TextField("11", text: Binding(
+                            get: { vm.settings.temperature },
+                            set: { vm.setWeather(vm.settings.weather, $0) }
+                        ))
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.gsTextMain)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 52)
+                        Text("℃").font(.system(size: 12)).foregroundColor(Color.gsTextDim)
+                    }
+                }
+                Picker("坐标格式", selection: Binding(
+                    get: { vm.style?.coordFormat ?? CoordFormat.decimal },
+                    set: { vm.setCoordFormat($0) }
+                )) {
+                    Text("十进制").tag(CoordFormat.decimal)
+                    Text("度分秒").tag(CoordFormat.dms)
+                }
+                .pickerStyle(.segmented)
+                Toggle("时间显示秒", isOn: Binding(
+                    get: { vm.style?.showSeconds ?? true },
+                    set: { vm.setShowSeconds($0) }
+                ))
+                .font(.system(size: 13))
+                .foregroundColor(Color.gsTextMain)
+                .tint(Color.gsAccent)
+                HStack(spacing: 8) {
+                    actionButton("重新解析地址") {
+                        Task { await vm.resolve(force: true) }
+                    }
+                    actionButton("手动输入坐标") { onManual() }
+                }
+                geoStatus
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+        }
+    }
+
+    @ViewBuilder
+    private var geoStatus: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(vm.geoMessage)
+                .font(.system(size: 11))
+                .foregroundColor(vm.geoState == .error ? Color(red: 1, green: 0.45, blue: 0.42) : Color.gsTextDim)
+            if let merged = vm.report?.mergedAddress, !merged.isEmpty {
+                Text(merged)
+                    .font(.system(size: 12))
+                    .foregroundColor(Color.gsTextMain)
+            }
+            if let source = vm.report?.sourceLabel, !source.isEmpty {
+                Text("来源：\(source)")
+                    .font(.system(size: 10))
+                    .foregroundColor(Color.gsTextDim)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundColor(Color.gsTextMain)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(Color.gsSurface2, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private func fieldRow(_ title: String, text: Binding<String>, placeholder: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundColor(Color.gsTextDim)
+            TextField(placeholder, text: text)
+                .font(.system(size: 13))
+                .foregroundColor(Color.gsTextMain)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+        }
+    }
+}
+
+// MARK: - 设置
+
+struct SettingsSheet: View {
+    @ObservedObject var vm: EditorViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section(footer: Text("Key 只保存在本机，不上传。个人开发者配额：高德 5000 次/日、腾讯 6000-10000 次/日、百度逆地理 300 次/日（建议只作补充）、天地图约 7000 次/日。")) {
+                    ForEach(Providers.all) { p in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(p.name)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(Color.gsTextMain)
+                                Spacer()
+                                Toggle("", isOn: Binding(
+                                    get: { vm.settings.enabled.contains(p.id) },
+                                    set: { vm.toggleProvider(p.id, on: $0) }
+                                ))
+                                .labelsHidden()
+                                .tint(Color.gsAccent)
+                            }
+                            TextField("填入 \(p.name) 的 Key", text: Binding(
+                                get: { vm.settings.keys[p.id] ?? "" },
+                                set: { vm.saveKey(p.id, $0) }
+                            ))
+                            .font(.system(size: 12).monospaced())
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            Text("\(p.coordSys) · \(p.quota) · \(p.note)")
+                                .font(.system(size: 10))
+                                .foregroundColor(Color.gsTextDim)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                Section("手动天气（显示在水印中）") {
+                    HStack {
+                        Text("天气").font(.system(size: 13))
+                        TextField("晴", text: Binding(
+                            get: { vm.settings.weather },
+                            set: { vm.setWeather($0, vm.settings.temperature) }
+                        ))
+                        .multilineTextAlignment(.trailing)
+                    }
+                    HStack {
+                        Text("温度").font(.system(size: 13))
+                        TextField("11", text: Binding(
+                            get: { vm.settings.temperature },
+                            set: { vm.setWeather(vm.settings.weather, $0) }
+                        ))
+                        .multilineTextAlignment(.trailing)
+                        Text("℃").foregroundColor(Color.gsTextDim)
+                    }
+                }
+                Section(footer: Text("未填任何 Key 时使用 OpenStreetMap 兜底（无需 Key，精度一般、限 1 次/秒）；国内想要门牌/POI 级精度，建议填高德或腾讯的 Key。")) {
+                    Button(role: .destructive) {
+                        dismiss()
+                    } label: {
+                        Text("完成")
+                    }
+                }
+            }
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - 系统分享
+
+struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+extension Notification.Name {
+    static let geostampPickPhoto = Notification.Name("geostamp.pickPhoto")
+}

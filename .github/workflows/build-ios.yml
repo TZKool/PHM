@@ -1,0 +1,48 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "GeoStamp-iOS/**"
+      - ".github/workflows/build-ios.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: GeoStamp-iOS
+        run: xcodegen generate
+
+      - name: Build unsigned IPA (device, release)
+        working-directory: GeoStamp-iOS
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project GeoStamp.xcodeproj \
+            -scheme GeoStamp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -60
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/GeoStamp.app Payload/
+          zip -qry GeoStamp-unsigned.ipa Payload
+          ls -lh GeoStamp-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeoStamp-unsigned-ipa
+          path: GeoStamp-iOS/GeoStamp-unsigned.ipa
+          retention-days: 30

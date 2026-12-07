@@ -14,6 +14,9 @@
 | `GeoStamp-debug.apk` | 本机验证构建通过的 debug 包（18 MB，可直接安装体验） |
 | `GeoStamp-release.apk` | 正式签名的 v1.0.0 包（12 MB，v2 签名，可直接分发安装） |
 | `GeoStamp-Android-Source.zip` | 上述 Android 工程源码（含测试与 Gradle wrapper，不含签名密钥） |
+| `GeoStamp-iOS/` | iOS 版 SwiftUI 工程（与安卓共用模板 JSON，xcodegen 生成工程） |
+| `docs/iOS自签指南.md` | iOS 自签安装指南（Sideloadly / AltStore / Xcode 三条路线） |
+| `.github/workflows/build-ios.yml` | macOS 云端编译未签名 IPA 的流水线（Actions 页手动触发） |
 
 参考素材 `Nipic_*.psd` 与 `yuandaojingweixiangji_39.apk` 保留在根目录。
 
@@ -95,6 +98,20 @@ adb install -r GeoStamp-release.apk
 ### 首次使用
 
 未填任何地图 Key 时，App 用 OpenStreetMap 兜底（无需 Key，精度一般、公共实例限 1 次/秒）；在国内想要门牌/POI 级精度，请在右上角“设置”里填入高德或腾讯的 Key（高德个人 5000 次/日、腾讯个人 6000–10000 次/日；百度个人逆地理仅 300 次/日，建议只作补充）。Key 只保存在本机 DataStore。
+
+
+## iOS 版与自签安装
+
+iOS 工程在 `GeoStamp-iOS/`：SwiftUI 实现，与安卓端共用同一套水印模板 JSON 和渲染几何规则，功能对齐清单见 `docs/iOS自签指南.md` 末尾。
+
+Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
+
+1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译）；
+2. Windows 上用 [Sideloadly](https://sideloadly.io) 拖入 IPA + 填 Apple ID → 自动签名安装到 iPhone；
+3. 手机「设置 → 通用 → VPN 与设备管理」里信任你的 Apple ID；
+4. 免费自签 7 天有效，可用 AltStore 自动续签，详见 `docs/iOS自签指南.md`。
+
+有 Mac 时直接 `xcodegen generate` 生成 Xcode 工程运行即可（iOS 16.0+，iPhone 竖版）。
 
 ## 水印模板
 

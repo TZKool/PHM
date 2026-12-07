@@ -1,0 +1,103 @@
+{
+  "id": "classic_bottom",
+  "name": "经典·经纬",
+  "category": "经纬地址",
+  "desc": "大字时间 + 经纬度 + 地址，夜间与逆光场景可读性最佳",
+  "anchor": "BOTTOM_LEFT",
+  "design": {
+    "w": 1000,
+    "h": 340
+  },
+  "widthRatio": 0.94,
+  "margin": 0.03,
+  "bg": {
+    "gradient": [
+      "#00000000",
+      "#B8000000"
+    ],
+    "radius": 0
+  },
+  "shadow": true,
+  "elements": [
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 700,
+      "color": "#FFFFFF",
+      "maxLines": 1,
+      "field": "timeShort",
+      "x": 0,
+      "y": 0,
+      "w": 420,
+      "h": 140,
+      "size": 120
+    },
+    {
+      "type": "line",
+      "color": "#FFD54F",
+      "w": 6,
+      "x": 430,
+      "y": 16,
+      "h": 100
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 500,
+      "color": "#FFFFFF",
+      "maxLines": 1,
+      "field": "date",
+      "x": 456,
+      "y": 6,
+      "size": 46
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#E6FFFFFF",
+      "maxLines": 1,
+      "field": "weekdayWeather",
+      "x": 456,
+      "y": 66,
+      "size": 44
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#FFFFFF",
+      "maxLines": 2,
+      "field": "address",
+      "x": 0,
+      "y": 156,
+      "w": 860,
+      "size": 40,
+      "autoShrink": true
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#E8FFFFFF",
+      "maxLines": 1,
+      "field": "coords",
+      "x": 0,
+      "y": 266,
+      "w": 700,
+      "size": 26
+    },
+    {
+      "type": "text",
+      "align": "right",
+      "weight": 400,
+      "color": "#B3FFFFFF",
+      "maxLines": 1,
+      "field": "verify",
+      "x": 0,
+      "y": 300,
+      "w": 1000,
+      "size": 18
+    }
+  ]
+}
