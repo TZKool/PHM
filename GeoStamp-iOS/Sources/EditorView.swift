@@ -35,6 +35,7 @@ struct EditorRoute: View {
     @State private var showManual = false
     @State private var showShare = false
     @State private var showFileImporter = false
+    @State private var showProviderPicker = false
     @State private var noteDraft = ""
     @State private var latDraft = ""
     @State private var lngDraft = ""
@@ -96,7 +97,17 @@ struct EditorRoute: View {
             Button("解析") { applyManual() }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("没有 GPS 的照片可以手动填坐标，用五源比对解析地址")
+            Text("没有 GPS 的照片可以手动填坐标，用当前选中的解析服务查询地址")
+        }
+        .confirmationDialog("选择解析服务", isPresented: $showProviderPicker, titleVisibility: .visible) {
+            ForEach(Providers.all) { p in
+                Button(p.name + (vm.settings.providerId == p.id ? "（使用中）" : "")) {
+                    vm.selectProvider(p.id)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("只调用你选中的这一家，不做多源融合、不做自动回退。")
         }
         .sheet(isPresented: $showSettings) {
             SettingsSheet(vm: vm)
@@ -237,7 +248,7 @@ struct EditorRoute: View {
             case .content: ContentPanel(vm: vm, onManual: { showManual = true }, onNote: {
                 noteDraft = vm.style?.note ?? ""
                 showNote = true
-            })
+            }, onPickProvider: { showProviderPicker = true })
             }
         }
         .frame(height: 232)
@@ -620,6 +631,7 @@ struct ContentPanel: View {
     @ObservedObject var vm: EditorViewModel
     let onManual: () -> Void
     let onNote: () -> Void
+    var onPickProvider: () -> Void = {}
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -705,6 +717,23 @@ struct ContentPanel: View {
                 Text("来源：\(source)")
                     .font(.system(size: 10))
                     .foregroundColor(Color.gsTextDim)
+            }
+            HStack(spacing: 6) {
+                Text("解析服务：\(Providers.info(vm.settings.providerId)?.name ?? "未选择")")
+                    .font(.system(size: 10))
+                    .foregroundColor(Color.gsTextDim)
+                Spacer(minLength: 0)
+                Button {
+                    onPickProvider()
+                } label: {
+                    Text("更换")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(Color.gsAccent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.gsAccent.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
