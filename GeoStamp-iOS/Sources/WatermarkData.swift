@@ -26,10 +26,11 @@ struct WatermarkData {
     }
 
     private static func sha1(_ s: String) -> [UInt8] {
-        var data = Array(s.utf8)
+        let bytes = Array(s.utf8)
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
-        _ = data.withUnsafeMutableBytes { ptr in
-            CC_SHA1(ptr.baseAddress, CC_LONG(data.count), &digest)
+        let length = CC_LONG(bytes.count)
+        bytes.withUnsafeBufferPointer { buf in
+            _ = CC_SHA1(buf.baseAddress, length, &digest)
         }
         return digest
     }
