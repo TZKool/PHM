@@ -220,7 +220,9 @@ private static func drawBadge(_ context: CGContext, element: Element, data: Wate
         let boxX = cgf(element.x) * scale
         let boxTop = cgf(element.y) * scale
         let explicitWidth: CGFloat? = element.w.map { cgf($0) }
-        let boxWidth = explicitWidth ?? (contentWidth / scale - cg(element.x))
+        // 可用宽度按内容区裁一刀：模板里若把文字框写超出内边距，字会被面板 clip 切掉尾巴
+        let available = contentWidth / scale - cg(element.x)
+        let boxWidth = min(explicitWidth ?? available, available)
         let maxWidth = max(boxWidth * scale, 40)
 
         let maxLines = max(element.maxLines, 1)

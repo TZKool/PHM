@@ -49,9 +49,9 @@
       "color": "#94A3B8",
       "maxLines": 1,
       "field": "timeShort",
-      "x": 450,
+      "x": 430,
       "y": 0,
-      "w": 300,
+      "w": 250,
       "size": 22,
       "mono": true
     },
