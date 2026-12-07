@@ -27,9 +27,11 @@ data class Placement(val x: Float, val y: Float, val width: Float, val height: F
 object WatermarkRenderer {
 
     fun placement(template: Template, style: WatermarkStyle, imageWidth: Float, imageHeight: Float): Placement {
-        val boxWidth = imageWidth * template.widthRatio * style.scale
-        val boxHeight = boxWidth / template.design.w * template.design.h
         val margin = imageWidth * template.margin
+        // 水印严格按图片宽度等比缩放，预览与导出观感一致；再用边距与半屏高度兜底
+        val ratio = template.widthRatio.coerceIn(0.2f, 0.98f)
+        val boxWidth = minOf(imageWidth * ratio * style.scale, maxOf(imageWidth - margin * 2f, imageWidth * 0.2f))
+        val boxHeight = minOf(boxWidth / template.design.w * template.design.h, imageHeight * 0.6f)
         val baseX = when (template.anchor) {
             Anchor.TOP_LEFT, Anchor.CENTER_LEFT, Anchor.BOTTOM_LEFT -> margin
             Anchor.TOP_CENTER, Anchor.CENTER, Anchor.BOTTOM_CENTER -> (imageWidth - boxWidth) / 2f
@@ -191,17 +193,35 @@ object WatermarkRenderer {
         var textSize = element.size * scale * style.fontScale
         val boxX = element.x * scale
         val boxTop = element.y * scale
-        val maxWidth = ((element.w ?: (contentWidth / scale - element.x)) * scale).coerceAtLeast(40f)
+        // 可用宽度按内容区裁一刀：模板里若把文字框写超出内边距，字会被面板 clip 切掉尾巴
+        val available = contentWidth / scale - element.x
+        val boxWidth = minOf(element.w ?: available, available)
+        val maxWidth = (boxWidth * scale).coerceAtLeast(40f)
 
+        val maxLines = element.maxLines.coerceAtLeast(1)
         var paint = textPaint(element, template, textSize, style)
-        var lines = wrap(value, paint, maxWidth, element.maxLines)
-        if (element.autoShrink) {
-            var guard = 0
-            while (lines.size > element.maxLines && guard < 10) {
-                textSize *= 0.92f
-                paint = textPaint(element, template, textSize, style)
-                lines = wrap(value, paint, maxWidth, element.maxLines)
-                guard++
+        var lines: List<String>
+        if (maxLines == 1) {
+            // 单行字段（时间/日期/经纬度）绝不折行截字：超宽就缩字号，和 iOS 端一致
+            if (element.autoShrink) {
+                var guard = 0
+                while (paint.measureText(value) > maxWidth && guard < 14) {
+                    textSize *= 0.92f
+                    paint = textPaint(element, template, textSize, style)
+                    guard++
+                }
+            }
+            lines = listOf(value)
+        } else {
+            lines = wrap(value, paint, maxWidth, maxLines)
+            if (element.autoShrink) {
+                var guard = 0
+                while (lines.size > maxLines && guard < 10) {
+                    textSize *= 0.92f
+                    paint = textPaint(element, template, textSize, style)
+                    lines = wrap(value, paint, maxWidth, maxLines)
+                    guard++
+                }
             }
         }
 

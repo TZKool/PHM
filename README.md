@@ -107,7 +107,7 @@ iOS 工程在 `GeoStamp-iOS/`：SwiftUI 实现，与安卓端共用同一套水�
 
 Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
 
-1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译 + 模拟器跑导入链路测试，产物见 [Releases · v1.1.2](https://github.com/TZKool/PHM/releases/tag/v1.1.2)）；
+1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译 + 模拟器跑导入链路测试，产物见 [Releases · v1.1.4](https://github.com/TZKool/PHM/releases/tag/v1.1.4)）；
 2. Windows 上用 [Sideloadly](https://sideloadly.io) 拖入 IPA + 填 Apple ID → 自动签名安装到 iPhone；
 3. 手机「设置 → 通用 → VPN 与设备管理」里信任你的 Apple ID；
 4. 免费自签 7 天有效，可用 AltStore 自动续签，详见 `docs/iOS自签指南.md`。
