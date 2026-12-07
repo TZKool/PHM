@@ -35,7 +35,6 @@ struct EditorRoute: View {
     @State private var showManual = false
     @State private var showShare = false
     @State private var showFileImporter = false
-    @State private var showDiag = false
     @State private var noteDraft = ""
     @State private var latDraft = ""
     @State private var lngDraft = ""
@@ -730,6 +729,7 @@ struct ContentPanel: View {
 struct SettingsSheet: View {
     @ObservedObject var vm: EditorViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var showDiag = false
 
     var body: some View {
         NavigationView {

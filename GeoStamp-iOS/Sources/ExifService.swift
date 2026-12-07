@@ -105,11 +105,11 @@ enum ExifService {
                 if pixelCount > 30_000_000 { target = min(target, 900) }
                 // ImageIO 会自己按 2 的幂做子采样；直接把目标长边交给它，
                 // 不要再乘 sample——那样 48MP 会被解码成 4300px（约 56MB），在容器环境里容易被系统杀掉。
-                opts[kCGImageSourceCreateThumbnailMaxPixelSize] = target
+                opts[kCGImageSourceThumbnailMaxPixelSize] = target
                 opts[kCGImageSourceCreateThumbnailFromImageAlways] = true
                 Diagnostics.log("decode.preview", "src=\(Int(longSide))px target=\(Int(target))px \(Diagnostics.memorySummary())")
             } else if let limit = limit, longSide > limit {
-                opts[kCGImageSourceCreateThumbnailMaxPixelSize] = limit
+                opts[kCGImageSourceThumbnailMaxPixelSize] = limit
                 opts[kCGImageSourceCreateThumbnailFromImageAlways] = true
                 Diagnostics.log("decode.capped", "src=\(Int(longSide))px limit=\(Int(limit))px \(Diagnostics.memorySummary())")
             } else {
