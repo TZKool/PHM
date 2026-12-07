@@ -10,6 +10,7 @@ dist/
 *.lck
 
 # 构建产物：二进制以 GitHub Release 附件分发
+*.ipa
 GeoStamp-*.apk
 GeoStamp-*.zip
 GeoStamp/app/build/
