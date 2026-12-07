@@ -127,7 +127,10 @@ final class ImportPipelineTests: XCTestCase {
             precisionLabel: "精确到门牌号 · 18m", sourceLabel: "高德 + 腾讯 5 源比对"
         )
 
-        let outDir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RENDER_OUT"] ?? NSTemporaryDirectory())
+        // 测试跑在模拟器 App 沙盒里，写 Documents 再由 CI 从设备容器拷出
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        let outDir = docs.appendingPathComponent("render-samples", isDirectory: true)
         try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
         let size = photo.size
