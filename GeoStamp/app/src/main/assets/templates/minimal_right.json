@@ -3,12 +3,12 @@
   "name": "极简右下",
   "category": "极简轻量",
   "desc": "小体量、不遮挡主体，适合人像与风景",
-  "anchor": "BOTTOM_RIGHT",
+  "anchor": "BOTTOM_LEFT",
   "design": {
     "w": 460,
     "h": 280
   },
-  "widthRatio": 0.5,
+  "widthRatio": 0.46,
   "margin": 0.035,
   "bg": {
     "fill": "#4D000000",

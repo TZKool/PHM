@@ -148,7 +148,8 @@ final class EditorViewModel: ObservableObject {
             return
         }
         geoState = .loading
-        geoMessage = "正在比对多个地图服务…"
+        let name = Providers.info(settings.providerId)?.name ?? "地图服务"
+        geoMessage = "正在通过 \(name) 解析地址…"
         let r = await resolver.resolve(lat: meta.lat, lng: meta.lng, force: force)
         report = r
         if r.hasResult {
@@ -178,14 +179,15 @@ final class EditorViewModel: ObservableObject {
         settings.setKey(providerId, value)
     }
 
-    func toggleProvider(_ id: String, on: Bool) {
-        var ids = settings.enabled
-        if on {
-            if !ids.contains(id) { ids.append(id) }
+    /// 手动切换解析服务：立即用选中的那一家重新解析，不做自动回退。
+    func selectProvider(_ id: String) {
+        guard settings.providerId != id else { return }
+        settings.setProvider(id)
+        if meta?.hasGps == true {
+            Task { await resolve(force: true) }
         } else {
-            ids.removeAll { $0 == id }
+            geoMessage = "已切换到 \(Providers.info(id)?.name ?? id)"
         }
-        settings.setEnabled(ids)
     }
 
     func setWeather(_ w: String, _ t: String) {

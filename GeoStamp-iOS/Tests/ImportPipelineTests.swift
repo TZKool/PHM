@@ -192,6 +192,60 @@ final class ImportPipelineTests: XCTestCase {
         XCTAssertGreaterThan(diff, 1500, "画布水印层没有绘制内容（差异仅 \(diff) 像素）")
     }
 
+    /// 所有模板统一停在左下角，且比例不能大到占满画面（曾经 0.86~0.94 太夸张）。
+    func testAllTemplatesAnchorBottomLeftAndCompact() throws {
+        let templates = TemplateRepository().load()
+        XCTAssertEqual(templates.count, 8)
+        for t in templates {
+            XCTAssertEqual(t.anchor, .bottomLeft, "\(t.id) 不在左下角")
+            XCTAssertLessThanOrEqual(t.widthRatio, 0.72, "\(t.id) 宽度比例过大：\(t.widthRatio)")
+            XCTAssertGreaterThanOrEqual(t.widthRatio, 0.4, "\(t.id) 宽度比例过小：\(t.widthRatio)")
+        }
+    }
+
+    /// 解析服务是手动单选：选了哪家就只有那一家，不做融合与回退。
+    func testResolverUsesOnlySelectedProvider() throws {
+        let suite = UserDefaults(suiteName: "geostamp.test.\(UUID().uuidString)")!
+        let settings = SettingsStore(defaults: suite)
+
+        XCTAssertEqual(settings.providerId, SettingsStore.defaultProvider)
+
+        settings.setProvider(Providers.tencent)
+        XCTAssertEqual(settings.providerId, Providers.tencent)
+        XCTAssertEqual(settings.snapshot().providerId, Providers.tencent)
+
+        // 未配置 Key 时必须给出明确提示，而不是静默换一家或返回空
+        let resolver = GeoResolver(settings: settings)
+        let report = try awaitResult { await resolver.resolve(lat: 39.9087, lng: 116.3975, force: true) }
+        XCTAssertNil(report.best)
+        XCTAssertTrue(report.precisionLabel.contains("缺少") || report.precisionLabel.contains("Key"),
+                      "未填 Key 的提示不够明确：\(report.precisionLabel) / \(report.sourceLabel)")
+        XCTAssertTrue(report.sourceLabel.contains("腾讯"), "提示里应指明是哪一家：\(report.sourceLabel)")
+    }
+
+    /// 单源结果拼地址：有 POI 且没有门牌号时补后缀。
+    func testSingleSourceReportMerging() {
+        var place = GeoPlace(providerId: Providers.amap, providerName: "高德地图")
+        place.address = "北京市房山区熙悦龙湖天街"
+        place.poi = "熙悦龙湖天街"
+        let report = GeoResolver.makeReport(place)
+        XCTAssertEqual(report.best?.providerName, "高德地图")
+        XCTAssertEqual(report.alternatives.count, 1, "单源不应产生多份候选")
+        XCTAssertEqual(report.mergedAddress, "北京市房山区熙悦龙湖天街")
+        XCTAssertFalse(report.sourceLabel.contains("对比"), "不应再出现多源对比字样")
+    }
+
+    private func awaitResult<T>(_ body: @escaping () async -> T) throws -> T {
+        let exp = expectation(description: "async")
+        var value: T?
+        Task {
+            value = await body()
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 15)
+        return try XCTUnwrap(value)
+    }
+
     func testTemplatesAllRender() throws {
         let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 22.5431, lng: 114.0579)
         let meta = ExifService.readMeta(from: data)

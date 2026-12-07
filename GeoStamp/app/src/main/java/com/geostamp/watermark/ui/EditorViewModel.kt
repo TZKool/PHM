@@ -51,7 +51,7 @@ data class EditorUiState(
     val showSettings: Boolean = false,
     val providers: List<com.geostamp.watermark.geo.ProviderInfo> = com.geostamp.watermark.geo.Providers.ALL,
     val keys: Map<String, String> = emptyMap(),
-    val enabled: List<String> = com.geostamp.watermark.geo.Providers.ALL.map { it.id },
+    val selectedProvider: String = com.geostamp.watermark.geo.Providers.AMAP,
 ) {
     val ready: Boolean get() = template != null && style != null && meta != null
     val canExport: Boolean get() = ready && photoUri != null && !exporting
@@ -82,7 +82,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     weather = snapshot.weather,
                     temperature = snapshot.temperature,
                     keys = snapshot.keys,
-                    enabled = snapshot.enabled,
+                    selectedProvider = snapshot.selectedProvider,
                 )
             }
         }
@@ -170,7 +170,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun resolveInternal(meta: PhotoMeta, force: Boolean) {
-        _state.update { it.copy(geoState = GeoState.LOADING, geoMessage = "正在比对多个地图服务…") }
+        val provName = com.geostamp.watermark.geo.Providers.info(_state.value.selectedProvider)?.name ?: "地图服务"
+        _state.update { it.copy(geoState = GeoState.LOADING, geoMessage = "正在通过 $provName 解析地址…") }
         val report = runCatching { resolver.resolve(meta.lat, meta.lng, force) }.getOrNull()
         if (report == null || !report.hasResult) {
             _state.update {
@@ -203,7 +204,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshSettings() {
         viewModelScope.launch {
             val snapshot = settings.snapshot()
-            _state.update { it.copy(keys = snapshot.keys, enabled = snapshot.enabled) }
+            _state.update { it.copy(keys = snapshot.keys, selectedProvider = snapshot.selectedProvider) }
         }
     }
 
@@ -214,12 +215,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleProvider(id: String, enabledNow: Boolean) {
+    /** 手动切换解析服务：立即用选中的那一家重新解析，不做自动回退。 */
+    fun selectProvider(id: String) {
+        if (_state.value.selectedProvider == id) return
         viewModelScope.launch {
-            val current = _state.value.enabled.toMutableSet()
-            if (enabledNow) current.add(id) else current.remove(id)
-            settings.setEnabled(current)
-            _state.update { it.copy(enabled = current.toList()) }
+            settings.setProvider(id)
+            _state.update { it.copy(selectedProvider = id) }
+            val meta = _state.value.meta
+            if (meta != null && meta.hasGps) {
+                resolveInternal(meta, force = true)
+            } else {
+                _state.update { it.copy(geoMessage = "已切换到 ${com.geostamp.watermark.geo.Providers.info(id)?.name ?: id}") }
+            }
         }
     }
 

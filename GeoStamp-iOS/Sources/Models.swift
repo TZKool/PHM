@@ -305,6 +305,8 @@ struct ProviderInfo: Identifiable {
     let quota: String
     let note: String
     let appliesAbroad: Bool
+    /// OSM 不需要 Key，其余四家都必须配置，否则直接给出明确提示而不是静默失败。
+    var requiresKey: Bool { id != Providers.osm }
 }
 
 enum Providers {
@@ -319,7 +321,7 @@ enum Providers {
         ProviderInfo(id: tencent, name: "腾讯位置服务", coordSys: "GCJ-02", quota: "个人 6000 次/日 · QPS 5", note: "地址语义好，周边 POI 丰富", appliesAbroad: false),
         ProviderInfo(id: baidu, name: "百度地图", coordSys: "BD-09", quota: "个人 300 次/日 · QPS 3", note: "可直接传 WGS84，适合低配额兜底", appliesAbroad: false),
         ProviderInfo(id: tianditu, name: "天地图", coordSys: "CGCS2000", quota: "约 7000 次/日（以控制台为准）", note: "官方测绘底图，境外不可用", appliesAbroad: false),
-        ProviderInfo(id: osm, name: "OpenStreetMap", coordSys: "WGS84", quota: "公共实例 1 次/秒", note: "境外与无 Key 场景兜底", appliesAbroad: true),
+        ProviderInfo(id: osm, name: "OpenStreetMap", coordSys: "WGS84", quota: "公共实例 1 次/秒", note: "免 Key，全球可用，国内精度一般", appliesAbroad: true),
     ]
 
     static func info(_ id: String) -> ProviderInfo? { all.first { $0.id == id } }

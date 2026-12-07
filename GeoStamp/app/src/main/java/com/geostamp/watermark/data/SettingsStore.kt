@@ -16,7 +16,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class SettingsSnapshot(
     val keys: Map<String, String> = emptyMap(),
-    val enabled: List<String> = Providers.ALL.map { it.id },
+    /** 当前选中的逆地理服务（单选，不做自动融合）。 */
+    val selectedProvider: String = Providers.AMAP,
     val lastTemplateId: String? = null,
     val weather: String = "",
     val temperature: String = "",
@@ -28,7 +29,8 @@ data class SettingsSnapshot(
  */
 class SettingsStore(private val context: Context) {
 
-    private val enabledKey = stringSetPreferencesKey("enabled_providers")
+    private val providerKey = stringPreferencesKey("selected_provider")
+    private val legacyEnabledKey = stringSetPreferencesKey("enabled_providers")
     private val lastTemplateKey = stringPreferencesKey("last_template")
     private val weatherKey = stringPreferencesKey("weather")
     private val temperatureKey = stringPreferencesKey("temperature")
@@ -41,8 +43,10 @@ class SettingsStore(private val context: Context) {
         }.toMap()
         SettingsSnapshot(
             keys = keys,
-            enabled = prefs[enabledKey]?.toList()?.takeIf { it.isNotEmpty() }
-                ?: Providers.ALL.map { it.id },
+            selectedProvider = prefs[providerKey]?.takeIf { Providers.info(it) != null }
+                // 旧版本存的是「启用列表」，迁移成单选：取第一个仍然存在的服务
+                ?: prefs[legacyEnabledKey]?.firstOrNull { Providers.info(it) != null }
+                ?: Providers.AMAP,
             lastTemplateId = prefs[lastTemplateKey],
             weather = prefs[weatherKey].orEmpty(),
             temperature = prefs[temperatureKey].orEmpty(),
@@ -57,8 +61,9 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun setEnabled(ids: Set<String>) {
-        context.dataStore.edit { prefs -> prefs[enabledKey] = ids }
+    suspend fun setProvider(id: String) {
+        if (Providers.info(id) == null) return
+        context.dataStore.edit { prefs -> prefs[providerKey] = id }
     }
 
     suspend fun setLastTemplate(templateId: String) {

@@ -9,8 +9,8 @@ window.TEMPLATES = [
    "w": 820,
    "h": 340
   },
-  "widthRatio": 0.9,
-  "margin": 0.03,
+  "widthRatio": 0.66,
+  "margin": 0.035,
   "bg": {
    "fill": "#B30B1220",
    "radius": 18,
@@ -116,8 +116,8 @@ window.TEMPLATES = [
    "w": 1000,
    "h": 340
   },
-  "widthRatio": 0.94,
-  "margin": 0.03,
+  "widthRatio": 0.72,
+  "margin": 0.035,
   "bg": {
    "gradient": [
     "#00000000",
@@ -219,8 +219,8 @@ window.TEMPLATES = [
    "w": 900,
    "h": 380
   },
-  "widthRatio": 0.92,
-  "margin": 0.03,
+  "widthRatio": 0.72,
+  "margin": 0.035,
   "bg": {
    "gradient": [
     "#00000000",
@@ -317,12 +317,12 @@ window.TEMPLATES = [
   "name": "打卡卡片",
   "category": "打卡记录",
   "desc": "浅色圆角卡片，适合办公、探店、日常记录",
-  "anchor": "TOP_LEFT",
+  "anchor": "BOTTOM_LEFT",
   "design": {
    "w": 640,
    "h": 400
   },
-  "widthRatio": 0.62,
+  "widthRatio": 0.48,
   "margin": 0.035,
   "bg": {
    "fill": "#F5FFFFFF",
@@ -401,12 +401,12 @@ window.TEMPLATES = [
   "name": "现场记录",
   "category": "经纬地址",
   "desc": "红色项目标签，工程、巡检、外勤取证常用",
-  "anchor": "TOP_LEFT",
+  "anchor": "BOTTOM_LEFT",
   "design": {
    "w": 860,
    "h": 430
   },
-  "widthRatio": 0.88,
+  "widthRatio": 0.55,
   "margin": 0.035,
   "bg": {
    "gradient": [
@@ -522,8 +522,8 @@ window.TEMPLATES = [
    "w": 760,
    "h": 390
   },
-  "widthRatio": 0.86,
-  "margin": 0.03,
+  "widthRatio": 0.6,
+  "margin": 0.035,
   "bg": {
    "fill": "#CC08111F",
    "radius": 10,
@@ -636,8 +636,8 @@ window.TEMPLATES = [
    "w": 880,
    "h": 280
   },
-  "widthRatio": 0.9,
-  "margin": 0.03,
+  "widthRatio": 0.7,
+  "margin": 0.035,
   "bg": {
    "fill": "#D9FFFFFF",
    "radius": 14,
@@ -733,12 +733,12 @@ window.TEMPLATES = [
   "name": "极简右下",
   "category": "极简轻量",
   "desc": "小体量、不遮挡主体，适合人像与风景",
-  "anchor": "BOTTOM_RIGHT",
+  "anchor": "BOTTOM_LEFT",
   "design": {
    "w": 460,
    "h": 280
   },
-  "widthRatio": 0.5,
+  "widthRatio": 0.46,
   "margin": 0.035,
   "bg": {
    "fill": "#4D000000",

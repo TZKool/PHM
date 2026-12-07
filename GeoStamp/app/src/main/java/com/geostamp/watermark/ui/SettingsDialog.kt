@@ -1,6 +1,7 @@
 package com.geostamp.watermark.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,15 +31,15 @@ import androidx.compose.ui.window.Dialog
 import com.geostamp.watermark.geo.Providers
 
 /**
- * 设置页：地图 Key 与启用服务。Key 保存在应用私有 DataStore，不写入照片、不上传。
- * 每行都标明坐标系与免费配额，减少"为什么地址偏了几百米"的困惑。
+ * 设置页：手动选择逆地理服务与地图 Key。Key 保存在应用私有 DataStore，不写入照片、不上传。
+ * 只调用选中的那一家，不做多源融合与自动回退；每行标明坐标系与免费配额。
  */
 @Composable
 fun SettingsDialog(
     state: EditorUiState,
     onDismiss: () -> Unit,
     onSaveKey: (String, String) -> Unit,
-    onToggle: (String, Boolean) -> Unit,
+    onSelect: (String) -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -47,9 +48,9 @@ fun SettingsDialog(
                 .padding(18.dp)
                 .heightIn(max = 560.dp),
         ) {
-            Text("地图服务与 Key", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("解析服务与 Key", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "启用的服务会并发解析，按地址粒度择优；未填 Key 的服务自动跳过。",
+                "只调用你选中的这一家，不做多源融合、不做自动回退；地址准不准由你自己判断，这家不行就换一家。",
                 color = TextDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
             )
             Spacer(Modifier.height(10.dp))
@@ -67,9 +68,10 @@ fun SettingsDialog(
                         quota = info.quota,
                         note = info.note,
                         currentKey = state.keys[info.id].orEmpty(),
-                        enabled = state.enabled.contains(info.id),
+                        selected = state.selectedProvider == info.id,
+                        requiresKey = info.requiresKey,
                         onSaveKey = { onSaveKey(info.id, it) },
-                        onToggle = { onToggle(info.id, it) },
+                        onSelect = { onSelect(info.id) },
                     )
                 }
                 Text(
@@ -92,9 +94,10 @@ private fun ProviderRow(
     quota: String,
     note: String,
     currentKey: String,
-    enabled: Boolean,
+    selected: Boolean,
+    requiresKey: Boolean,
     onSaveKey: (String) -> Unit,
-    onToggle: (Boolean) -> Unit,
+    onSelect: () -> Unit,
 ) {
     var draft by remember(id, currentKey) { mutableStateOf(currentKey) }
     var expanded by remember { mutableStateOf(false) }
@@ -105,16 +108,26 @@ private fun ProviderRow(
             .background(Surface2, RoundedCornerShape(12.dp))
             .padding(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onSelect() },
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(name, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Text("$coordSys · $quota", color = TextDim, fontSize = 10.sp)
             }
-            Switch(checked = enabled, onCheckedChange = onToggle)
+            if (selected) {
+                Text("使用中", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+            RadioButton(selected = selected, onClick = onSelect, modifier = Modifier.padding(start = 6.dp))
         }
         Text(note, color = TextDim, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
+        if (!requiresKey) {
+            Text("无需 Key", color = TextDim, fontSize = 10.sp)
+        } else OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
             label = { Text(if (id == Providers.TIANDITU) "TK" else "Key", fontSize = 10.sp) },

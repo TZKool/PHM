@@ -8,8 +8,8 @@
     "w": 1000,
     "h": 340
   },
-  "widthRatio": 0.94,
-  "margin": 0.03,
+  "widthRatio": 0.72,
+  "margin": 0.035,
   "bg": {
     "gradient": [
       "#00000000",

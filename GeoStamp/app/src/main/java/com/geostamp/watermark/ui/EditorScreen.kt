@@ -127,7 +127,7 @@ fun EditorRoute(vm: EditorViewModel = viewModel()) {
             state = state,
             onDismiss = { showSettings = false },
             onSaveKey = { id, value -> vm.saveKey(id, value) },
-            onToggle = { id, on -> vm.toggleProvider(id, on) },
+            onSelect = { id -> vm.selectProvider(id) },
         )
     }
     if (editingCoords) {

@@ -747,34 +747,51 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationView {
             List {
-                Section(footer: Text("Key 只保存在本机，不上传。个人开发者配额：高德 5000 次/日、腾讯 6000-10000 次/日、百度逆地理 300 次/日（建议只作补充）、天地图约 7000 次/日。")) {
+                Section(footer: Text("只调用你选中的这一家，不做多源融合、不做自动回退——地址准不准由你自己判断，这家不行就换一家。\n配额参考：高德 5000 次/日、腾讯 6000-10000 次/日、百度逆地理 300 次/日、天地图约 7000 次/日；OpenStreetMap 免 Key，限 1 次/秒。Key 只保存在本机。")) {
                     ForEach(Providers.all) { p in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(p.name)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(Color.gsTextMain)
-                                Spacer()
-                                Toggle("", isOn: Binding(
-                                    get: { vm.settings.enabled.contains(p.id) },
-                                    set: { vm.toggleProvider(p.id, on: $0) }
-                                ))
-                                .labelsHidden()
-                                .tint(Color.gsAccent)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Button {
+                                vm.selectProvider(p.id)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: vm.settings.providerId == p.id
+                                          ? "largecircle.fill.circle" : "circle")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(vm.settings.providerId == p.id
+                                                         ? Color.gsAccent : Color.gsTextDim)
+                                    Text(p.name)
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(Color.gsTextMain)
+                                    Spacer()
+                                    if vm.settings.providerId == p.id {
+                                        Text("使用中")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundColor(Color.gsAccent)
+                                    }
+                                }
+                                .contentShape(Rectangle())
                             }
-                            TextField("填入 \(p.name) 的 Key", text: Binding(
-                                get: { vm.settings.keys[p.id] ?? "" },
-                                set: { vm.saveKey(p.id, $0) }
-                            ))
-                            .font(.system(size: 12).monospaced())
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
+                            .buttonStyle(.plain)
+
+                            if p.requiresKey {
+                                TextField("填入 \(p.name) 的 Key", text: Binding(
+                                    get: { vm.settings.keys[p.id] ?? "" },
+                                    set: { vm.saveKey(p.id, $0) }
+                                ))
+                                .font(.system(size: 12).monospaced())
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                            } else {
+                                Text("无需 Key")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Color.gsTextDim)
+                            }
                             Text("\(p.coordSys) · \(p.quota) · \(p.note)")
                                 .font(.system(size: 10))
                                 .foregroundColor(Color.gsTextDim)
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 3)
                     }
                 }
                 Section("手动天气（显示在水印中）") {
@@ -796,7 +813,7 @@ struct SettingsSheet: View {
                         Text("℃").foregroundColor(Color.gsTextDim)
                     }
                 }
-                Section(footer: Text("未填任何 Key 时使用 OpenStreetMap 兜底（无需 Key，精度一般、限 1 次/秒）；国内想要门牌/POI 级精度，建议填高德或腾讯的 Key。")) {
+                Section(footer: Text("没有 Key 的服务会直接提示「缺少 Key」，不会偷偷换别家。")) {
                     Button {
                         showDiag = true
                     } label: {

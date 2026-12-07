@@ -3,12 +3,12 @@
   "name": "打卡卡片",
   "category": "打卡记录",
   "desc": "浅色圆角卡片，适合办公、探店、日常记录",
-  "anchor": "TOP_LEFT",
+  "anchor": "BOTTOM_LEFT",
   "design": {
     "w": 640,
     "h": 400
   },
-  "widthRatio": 0.62,
+  "widthRatio": 0.48,
   "margin": 0.035,
   "bg": {
     "fill": "#F5FFFFFF",

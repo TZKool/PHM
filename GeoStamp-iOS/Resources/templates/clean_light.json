@@ -8,8 +8,8 @@
     "w": 880,
     "h": 280
   },
-  "widthRatio": 0.9,
-  "margin": 0.03,
+  "widthRatio": 0.7,
+  "margin": 0.035,
   "bg": {
     "fill": "#D9FFFFFF",
     "radius": 14,

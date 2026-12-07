@@ -3,12 +3,12 @@
   "name": "现场记录",
   "category": "经纬地址",
   "desc": "红色项目标签，工程、巡检、外勤取证常用",
-  "anchor": "TOP_LEFT",
+  "anchor": "BOTTOM_LEFT",
   "design": {
     "w": 860,
     "h": 430
   },
-  "widthRatio": 0.88,
+  "widthRatio": 0.55,
   "margin": 0.035,
   "bg": {
     "gradient": [

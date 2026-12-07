@@ -23,6 +23,8 @@ data class ProviderInfo(
     val quota: String,
     val note: String,
     val appliesAbroad: Boolean = false,
+    /** OSM 免 Key，其余四家必须配置；未配置时直接提示，而不是静默换源。 */
+    val requiresKey: Boolean = true,
 )
 
 object Providers {
@@ -37,7 +39,7 @@ object Providers {
         ProviderInfo(TENCENT, "腾讯位置服务", "GCJ-02", "个人 6000 次/日 · QPS 5", "地址语义好，周边 POI 丰富"),
         ProviderInfo(BAIDU, "百度地图", "BD-09", "个人 300 次/日 · QPS 3", "可直接传 WGS84，适合低配额兜底"),
         ProviderInfo(TIANDITU, "天地图", "CGCS2000", "约 7000 次/日（以控制台为准）", "官方测绘底图，境外不可用"),
-        ProviderInfo(OSM, "OpenStreetMap", "WGS84", "公共实例 1 次/秒", "境外与无 Key 场景兜底", appliesAbroad = true),
+        ProviderInfo(OSM, "OpenStreetMap", "WGS84", "公共实例 1 次/秒", "免 Key，全球可用，国内精度一般", appliesAbroad = true, requiresKey = false),
     )
 
     fun info(id: String): ProviderInfo? = ALL.firstOrNull { it.id == id }

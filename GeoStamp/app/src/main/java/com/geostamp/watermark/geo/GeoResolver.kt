@@ -4,18 +4,16 @@ import android.util.LruCache
 import com.geostamp.watermark.data.SettingsStore
 import com.geostamp.watermark.model.GeoPlace
 import com.geostamp.watermark.model.GeoReport
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
- * 多源逆地理解析调度：
- * 1. 按用户启用的服务并发请求（各 4.5s 超时，失败互不影响）；
- * 2. 按"门牌 > POI > 街道 > 乡镇 > 区县"的粒度评分择优；
- * 3. 用其它源的字段补齐缺失部分，距离最近的 POI 会作为地址后缀；
- * 4. 结果按坐标（5 位小数，约 1m）缓存，避免重复消耗配额。
+ * 逆地理解析调度（单选）。
+ *
+ * 只调用用户在设置里选中的那一个服务，不做多源并发、不做评分融合、不做自动回退：
+ * 选了哪家就用哪家，地址准不准由用户自己判断和切换。
+ * 结果按坐标（5 位小数，约 1m）缓存，避免重复消耗配额。
  */
 class GeoResolver(
     private val settings: SettingsStore,
@@ -29,77 +27,58 @@ class GeoResolver(
         if (!force) cache.get(key)?.let { return it }
 
         val snapshot = settings.snapshot()
-        val enabled = snapshot.enabled
-        val overseas = Coordinate.outOfChina(lat, lng)
-
-        val tasks = enabled.mapNotNull { id ->
-            val info = Providers.info(id) ?: return@mapNotNull null
-            if (overseas && !info.appliesAbroad) return@mapNotNull null
-            val geocoder = buildGeocoder(id, client) ?: return@mapNotNull null
-            geocoder to (snapshot.keys[id] ?: "")
+        val id = snapshot.selectedProvider
+        val info = Providers.info(id)
+            ?: return GeoReport(precisionLabel = "未选择解析服务", sourceLabel = "请在设置中选择一个地图服务")
+        if (Coordinate.outOfChina(lat, lng) && !info.appliesAbroad) {
+            return GeoReport(precisionLabel = "境外坐标", sourceLabel = "${info.name} 不覆盖境外，可在设置中改用 OpenStreetMap")
+        }
+        val geocoder = buildGeocoder(id, client)
+            ?: return GeoReport(precisionLabel = "服务不可用", sourceLabel = "${info.name} 暂不可用")
+        val apiKey = snapshot.keys[id].orEmpty()
+        if (apiKey.isBlank() && info.requiresKey) {
+            return GeoReport(precisionLabel = "缺少地图 Key", sourceLabel = "${info.name} 需要 Key，可在设置中填入后重试")
         }
 
-        if (tasks.isEmpty()) {
-            return GeoReport(precisionLabel = "未启用解析服务", sourceLabel = "请在设置中启用至少一个服务")
-        }
+        val started = System.currentTimeMillis()
+        val place = withTimeoutOrNull(6000) {
+            runCatching { geocoder.reverse(lat, lng, apiKey) }.getOrNull()
+        }?.copy(latencyMs = System.currentTimeMillis() - started)
+            ?: return GeoReport(precisionLabel = "解析失败", sourceLabel = "${info.name}：网络或配额异常，可重试")
 
-        val results = coroutineScope {
-            tasks.map { (geocoder, apiKey) ->
-                async {
-                    val started = System.currentTimeMillis()
-                    val place = withTimeoutOrNull(4500) {
-                        runCatching { geocoder.reverse(lat, lng, apiKey) }.getOrNull()
-                    }
-                    place?.copy(latencyMs = System.currentTimeMillis() - started)
-                }
-            }.mapNotNull { it.await() }
-        }
-
-        if (results.isEmpty()) {
-            return GeoReport(
-                precisionLabel = "解析失败",
-                sourceLabel = if (snapshot.keys.values.all { it.isBlank() }) "缺少地图 Key，可在设置中填入后重试" else "网络或配额异常，可重试",
-            )
-        }
-
-        val sorted = results.sortedByDescending { it.score() }
-        val best = sorted.first()
-        val mergedAddress = mergeAddress(sorted)
-        val precision = when {
-            sorted.any { !it.number.isNullOrBlank() } -> "精确到门牌号"
-            sorted.any { !it.poi.isNullOrBlank() } -> "精确到 POI/楼栋"
-            sorted.any { !it.street.isNullOrBlank() } -> "精确到街道"
-            sorted.any { !it.township.isNullOrBlank() } -> "精确到乡镇"
-            else -> "精确到区县"
-        }
-        val distanceText = best.distance?.let { " · ${it}m" } ?: ""
-        val report = GeoReport(
-            best = best,
-            alternatives = sorted,
-            mergedAddress = mergedAddress,
-            precisionLabel = precision,
-            sourceLabel = "${best.providerName}$distanceText · 对比 ${sorted.size} 源",
-        )
+        val report = makeReport(place)
         cache.put(key, report)
         return report
     }
 
-    private fun mergeAddress(sorted: List<GeoPlace>): String {
-        val best = sorted.first()
-        val base = best.address?.takeIf { it.isNotBlank() }
-            ?: buildString {
-                listOfNotNull(best.city, best.district, best.township, best.street).forEach { append(it) }
-            }
-        val poi = sorted.mapNotNull { it.poi }.firstOrNull { it.isNotBlank() }
-        val hasNumber = sorted.any { !it.number.isNullOrBlank() }
-        return when {
-            base.isBlank() && poi != null -> poi
-            poi.isNullOrBlank() || base.contains(poi) -> base
-            hasNumber -> base
-            // 无门牌号时，把最近 POI 作为"到楼栋"的补强，例如 "大庆市红岗区…… · 第五采油厂"
-            else -> "$base · $poi"
+    private fun makeReport(place: GeoPlace): GeoReport {
+        val best = place
+        val precision = when {
+            !best.number.isNullOrBlank() -> "精确到门牌号"
+            !best.poi.isNullOrBlank() -> "精确到 POI/楼栋"
+            !best.street.isNullOrBlank() -> "精确到街道"
+            !best.township.isNullOrBlank() -> "精确到乡镇"
+            else -> "精确到区县"
         }
+        val base = best.address?.takeIf { it.isNotBlank() }
+            ?: listOfNotNull(best.city, best.district, best.township, best.street)
+                .filter { it.isNotBlank() }.joinToString("")
+        val poi = best.poi.orEmpty()
+        val merged = when {
+            base.isEmpty() -> poi
+            poi.isNotEmpty() && !base.contains(poi) && best.number.isNullOrBlank() -> "$base · $poi"
+            else -> base
+        }
+        val distanceText = best.distance?.let { " · ${it}m" } ?: ""
+        return GeoReport(
+            best = best,
+            alternatives = listOf(best),
+            mergedAddress = merged,
+            precisionLabel = precision,
+            sourceLabel = "${best.providerName}$distanceText",
+        )
     }
+
 }
 
 fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
