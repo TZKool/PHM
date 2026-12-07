@@ -1,5 +1,6 @@
 import UIKit
 import CoreGraphics
+import CoreText
 
 /// 水印在图片坐标系中的位置与尺寸。
 struct Placement {
@@ -19,9 +20,14 @@ private func cg(_ f: Float) -> CGFloat { CGFloat(f) }
 enum WatermarkRenderer {
 
     static func placement(template: Template, style: WatermarkStyle, imageWidth: CGFloat, imageHeight: CGFloat) -> Placement {
-        let boxWidth = imageWidth * cg(template.widthRatio) * cg(style.scale)
-        let boxHeight = boxWidth / cg(template.design.w) * cg(template.design.h)
         let margin = imageWidth * cg(template.margin)
+        // 水印尺寸严格按图片宽度等比缩放：同一模板在 1080 预览与 4096 导出上相对大小一致。
+        // 再用安全边距与半屏高度兜底，避免极端宽高比时溢出画面。
+        let ratio = min(max(cg(template.widthRatio), 0.2), 0.98)
+        var boxWidth = imageWidth * ratio * cg(style.scale)
+        boxWidth = min(boxWidth, max(imageWidth - margin * 2, imageWidth * 0.2))
+        var boxHeight = boxWidth / cg(template.design.w) * cg(template.design.h)
+        boxHeight = min(boxHeight, imageHeight * 0.6)
         let baseX: CGFloat
         switch template.anchor {
         case .topLeft, .centerLeft, .bottomLeft: baseX = margin
@@ -172,13 +178,13 @@ enum WatermarkRenderer {
         }
     }
 
-    private static func drawBadge(_ context: CGContext, element: Element, data: WatermarkData, style: WatermarkStyle, scale: CGFloat) {
+private static func drawBadge(_ context: CGContext, element: Element, data: WatermarkData, style: WatermarkStyle, scale: CGFloat) {
         let label = element.text ?? data.resolve(element.field)
         if label.isEmpty { return }
         let textSize = cgf(element.size) * scale * cgf(style.fontScale)
         let font = makeFont(element: element, size: textSize)
-        let attrs = textAttributes(element: element, font: font, color: uiColor(element.color), templateShadow: false, textSize: textSize)
-        let textWidth = (label as NSString).size(withAttributes: attrs).width
+        let attrs = makeAttrs(element: element, font: font, color: uiColor(element.color))
+        let textWidth = measure(label, attrs: attrs)
         let padX = cgf(element.paddingX) * scale
         let padY = cgf(element.paddingY) * scale
         let rect = CGRect(
@@ -190,9 +196,11 @@ enum WatermarkRenderer {
             context.setFillColor(parseColor(fill))
             fillRoundRect(context, rect: rect, radius: radius)
         }
-        var drawAttrs = attrs
-        drawAttrs[.foregroundColor] = uiColor(element.color)
-        (label as NSString).draw(at: CGPoint(x: rect.minX + padX, y: rect.minY + padY), withAttributes: drawAttrs)
+        drawCoreText(
+            label, attrs: attrs,
+            baseline: CGPoint(x: rect.minX + padX, y: rect.minY + padY + textSize * 0.82),
+            shadow: nil, context: context
+        )
     }
 
     private static func drawText(
@@ -215,22 +223,26 @@ enum WatermarkRenderer {
         let maxWidth = max(boxWidth * scale, 40)
 
         var font = makeFont(element: element, size: textSize)
-        var lines = wrap(value, font: font, maxWidth: maxWidth, maxLines: element.maxLines)
+        var attrs = makeAttrs(element: element, font: font, color: uiColor(element.color))
+        var lines = wrap(value, attrs: attrs, maxWidth: maxWidth, maxLines: element.maxLines)
         if element.autoShrink {
             var guardCount = 0
             while lines.count > element.maxLines && guardCount < 10 {
                 textSize *= 0.92
                 font = makeFont(element: element, size: textSize)
-                lines = wrap(value, font: font, maxWidth: maxWidth, maxLines: element.maxLines)
+                attrs = makeAttrs(element: element, font: font, color: uiColor(element.color))
+                lines = wrap(value, attrs: attrs, maxWidth: maxWidth, maxLines: element.maxLines)
                 guardCount += 1
             }
         }
 
-        let shadow = template.shadow
+        let shadowSpec: (offset: CGSize, blur: CGFloat, color: CGColor)? = template.shadow
+            ? (CGSize(width: 0, height: textSize * 0.02 + 1), textSize * 0.06 + 1, UIColor(white: 0, alpha: 0.55).cgColor)
+            : nil
         let lineHeight = textSize * 1.22
+
         for (index, line) in lines.enumerated() {
-            let attrs = textAttributes(element: element, font: font, color: uiColor(element.color), templateShadow: shadow, textSize: textSize)
-            let lineWidth = (line as NSString).size(withAttributes: attrs).width
+            let lineWidth = measure(line, attrs: attrs)
             let x: CGFloat
             switch element.align {
             case "center": x = boxX + (maxWidth - lineWidth) / 2
@@ -239,7 +251,11 @@ enum WatermarkRenderer {
             }
             // 与安卓端一致：baseline = boxTop + 0.82*size + index*lineHeight
             let baseline = boxTop + textSize * 0.82 + CGFloat(index) * lineHeight
-            (line as NSString).draw(at: CGPoint(x: x, y: baseline - font.ascender), withAttributes: attrs)
+            drawCoreText(
+                line, attrs: attrs,
+                baseline: CGPoint(x: x, y: baseline),
+                shadow: shadowSpec, context: context
+            )
         }
     }
 
@@ -251,35 +267,59 @@ enum WatermarkRenderer {
         return UIFont.systemFont(ofSize: size, weight: weight)
     }
 
-    private static func textAttributes(element: Element, font: UIFont, color: UIColor, templateShadow: Bool, textSize: CGFloat) -> [NSAttributedString.Key: Any] {
+    private static func makeAttrs(element: Element, font: UIFont, color: UIColor) -> [NSAttributedString.Key: Any] {
         var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if element.letterSpacing != 0 {
             attrs[.kern] = cgf(element.letterSpacing)
         }
-        if templateShadow {
-            attrs[.shadow] = {
-                let s = NSShadow()
-                s.shadowColor = UIColor(white: 0, alpha: 0.55)
-                s.shadowOffset = CGSize(width: 0, height: textSize * 0.02 + 1)
-                s.shadowBlurRadius = textSize * 0.06 + 1
-                return s
-            }()
-        }
         return attrs
     }
 
+    /// 用 CoreText 量宽：线程安全，可在后台渲染。
+    private static func measure(_ text: String, attrs: [NSAttributedString.Key: Any]) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        var leading: CGFloat = 0
+        let width = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+        return CGFloat(width)
+    }
+
+    /// 用 CoreText 画一行文字：UIKit 的 `NSString.draw` 只能主线程，
+    /// 后台渲染会静默丢字（只剩背景）。CoreText 线程安全，预览/缩略图/导出共用。
+    private static func drawCoreText(
+        _ text: String,
+        attrs: [NSAttributedString.Key: Any],
+        baseline: CGPoint,
+        shadow: (offset: CGSize, blur: CGFloat, color: CGColor)?,
+        context: CGContext
+    ) {
+        guard !text.isEmpty else { return }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        context.saveGState()
+        if let shadow = shadow {
+            context.setShadow(offset: shadow.offset, blur: shadow.blur, color: shadow.color)
+        }
+        context.textMatrix = .identity
+        context.translateBy(x: baseline.x, y: baseline.y)
+        // UIKit 画布 y 向下，CoreText 需要 y 向上：翻转后按基线绘制
+        context.scaleBy(x: 1, y: -1)
+        CTLineDraw(line, context)
+        context.restoreGState()
+    }
+
     /// 中英混排的简单折行：优先在空格处断，超宽才逐字断开；最多 maxLines 行。
-    private static func wrap(_ text: String, font: UIFont, maxWidth: CGFloat, maxLines: Int) -> [String] {
+    private static func wrap(_ text: String, attrs: [NSAttributedString.Key: Any], maxWidth: CGFloat, maxLines: Int) -> [String] {
         if text.isEmpty { return [] }
-        let attrs: [NSAttributedString.Key: Any] = [.font: font]
-        if (text as NSString).size(withAttributes: attrs).width <= maxWidth {
+        if measure(text, attrs: attrs) <= maxWidth {
             return [text]
         }
         var result: [String] = []
         var current = ""
         for ch in text {
             current.append(ch)
-            if (current as NSString).size(withAttributes: attrs).width > maxWidth {
+            if measure(current, attrs: attrs) > maxWidth {
                 if ch == " " || ch == "·" || ch == "，" || ch == "," {
                     result.append(current.trimmingCharacters(in: .whitespaces))
                     current = ""
@@ -298,9 +338,7 @@ enum WatermarkRenderer {
             result.append(current.trimmingCharacters(in: .whitespaces))
         }
         return Array(result.prefix(maxLines))
-    }
-
-    /// 只渲染水印层（透明背景，尺寸与预览图一致），供实时预览叠加。
+    }    /// 只渲染水印层（透明背景，尺寸与预览图一致），供实时预览叠加。
     static func renderWatermarkOnly(template: Template, data: WatermarkData, style: WatermarkStyle, imageSize: CGSize) -> UIImage? {
         guard imageSize.width > 0, imageSize.height > 0 else { return nil }
         let fmt = UIGraphicsImageRendererFormat()

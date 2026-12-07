@@ -55,6 +55,60 @@ final class ImportPipelineTests: XCTestCase {
         }
     }
 
+    /// 文字必须真的画到像素上：只判断「图不为空」会漏掉静默丢字。
+    func testTextIsActuallyRasterized() throws {
+        let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 39.9087, lng: 116.3975)
+        let meta = ExifService.readMeta(from: data)
+        let template = try XCTUnwrap(TemplateRepository().load().first { $0.id == "classic_bottom" })
+        let style = WatermarkStyle(templateId: template.id)
+        let wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+
+        var bare = template
+        bare.elements = []
+
+        let full = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: template, data: wm, style: style, imageSize: CGSize(width: 1080, height: 1440)
+        ))
+        let empty = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: bare, data: wm, style: style, imageSize: CGSize(width: 1080, height: 1440)
+        ))
+
+        let a = PixelBuffer(full)
+        let b = PixelBuffer(empty)
+        let diff = a.differingPixels(from: b)
+        XCTAssertGreaterThan(diff, 3000, "水印文字没有画出来（与纯背景差异只有 \(diff) 像素）")
+
+        // 换一个拍摄时间，文字区域必须随之变化
+        var other = meta
+        other.takenAtMs = (meta.takenAtMs ?? 0) + 3600_000
+        let wm2 = WatermarkData(meta: other, place: nil, report: nil, style: style)
+        let shifted = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: template, data: wm2, style: style, imageSize: CGSize(width: 1080, height: 1440)
+        ))
+        XCTAssertGreaterThan(PixelBuffer(shifted).differingPixels(from: a), 500, "时间变化没有反映到水印上")
+    }
+
+    /// 水印尺寸要随照片尺寸等比自适应。
+    func testWatermarkScalesWithImageSize() throws {
+        let template = try XCTUnwrap(TemplateRepository().load().first { $0.id == "classic_bottom" })
+        let style = WatermarkStyle(templateId: template.id)
+
+        let small = WatermarkRenderer.placement(
+            template: template, style: style, imageWidth: 1000, imageHeight: 1333
+        )
+        let large = WatermarkRenderer.placement(
+            template: template, style: style, imageWidth: 2000, imageHeight: 2666
+        )
+        XCTAssertEqual(large.width / small.width, 2.0, accuracy: 0.01, "水印宽度未随图片等比放大")
+        XCTAssertEqual(large.height / small.height, 2.0, accuracy: 0.01, "水印高度未随图片等比放大")
+
+        // 越界兜底：极端窄图下水印不能超出画面
+        let narrow = WatermarkRenderer.placement(
+            template: template, style: style, imageWidth: 400, imageHeight: 2400
+        )
+        XCTAssertLessThanOrEqual(narrow.width + narrow.x, 400.5, "水印越出画面右侧")
+    }
+
     func testTemplatesAllRender() throws {
         let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 22.5431, lng: 114.0579)
         let meta = ExifService.readMeta(from: data)
@@ -70,6 +124,48 @@ final class ImportPipelineTests: XCTestCase {
             )
             XCTAssertNotNil(layer, "模板 \(t.id) 渲染失败")
         }
+    }
+}
+
+// MARK: - 像素比较
+
+struct PixelBuffer {
+    private let width: Int
+    private let height: Int
+    private let bytes: [UInt8]
+
+    init(_ image: UIImage) {
+        width = Int(image.size.width)
+        height = Int(image.size.height)
+        let count = width * height * 4
+        var buffer = [UInt8](repeating: 0, count: count)
+        if let cg = image.cgImage {
+            buffer.withUnsafeMutableBytes { ptr in
+                guard let ctx = CGContext(
+                    data: ptr.baseAddress, width: width, height: height,
+                    bitsPerComponent: 8, bytesPerRow: width * 4,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ) else { return }
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+        }
+        bytes = buffer
+    }
+
+    /// 两图差异像素数（单通道差 > 8 才计入）。
+    func differingPixels(from other: PixelBuffer) -> Int {
+        guard width == other.width, height == other.height else { return Int.max }
+        var count = 0
+        var i = 0
+        while i < bytes.count {
+            let d = abs(Int(bytes[i]) - Int(other.bytes[i]))
+                + abs(Int(bytes[i + 1]) - Int(other.bytes[i + 1]))
+                + abs(Int(bytes[i + 2]) - Int(other.bytes[i + 2]))
+            if d > 24 { count += 1 }
+            i += 4
+        }
+        return count
     }
 }
 
