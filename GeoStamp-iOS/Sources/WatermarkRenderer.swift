@@ -56,9 +56,10 @@ enum WatermarkRenderer {
         context.clip(to: placement.rect)
         context.setAlpha(cgf(style.opacity))
 
+        // 先平移到水印原点再画背景：否则 fill/gradient/stroke 会落在图片左上角并被 clip 裁掉
+        context.translateBy(x: placement.x, y: placement.y)
         drawBackground(context, template: template, placement: placement, scale: scale)
-
-        context.translateBy(x: placement.x + padding, y: placement.y + padding)
+        context.translateBy(x: padding, y: padding)
         let contentWidth = placement.width - padding * 2
         for element in template.elements {
             drawElement(context, element: element, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth)
@@ -222,17 +223,34 @@ private static func drawBadge(_ context: CGContext, element: Element, data: Wate
         let boxWidth = explicitWidth ?? (contentWidth / scale - cg(element.x))
         let maxWidth = max(boxWidth * scale, 40)
 
+        let maxLines = max(element.maxLines, 1)
         var font = makeFont(element: element, size: textSize)
         var attrs = makeAttrs(element: element, font: font, color: uiColor(element.color))
-        var lines = wrap(value, attrs: attrs, maxWidth: maxWidth, maxLines: element.maxLines)
-        if element.autoShrink {
-            var guardCount = 0
-            while lines.count > element.maxLines && guardCount < 10 {
-                textSize *= 0.92
-                font = makeFont(element: element, size: textSize)
-                attrs = makeAttrs(element: element, font: font, color: uiColor(element.color))
-                lines = wrap(value, attrs: attrs, maxWidth: maxWidth, maxLines: element.maxLines)
-                guardCount += 1
+        var lines: [String]
+
+        if maxLines == 1 {
+            // 单行字段（时间、日期、经纬度）绝不折行截字：超宽就缩字号，和安卓端一致
+            if element.autoShrink {
+                var guardCount = 0
+                while measure(value, attrs: attrs) > maxWidth && guardCount < 14 {
+                    textSize *= 0.92
+                    font = makeFont(element: element, size: textSize)
+                    attrs = makeAttrs(element: element, font: font, color: uiColor(element.color))
+                    guardCount += 1
+                }
+            }
+            lines = [value]
+        } else {
+            lines = wrap(value, attrs: attrs, maxWidth: maxWidth, maxLines: maxLines)
+            if element.autoShrink {
+                var guardCount = 0
+                while lines.count > maxLines && guardCount < 10 {
+                    textSize *= 0.92
+                    font = makeFont(element: element, size: textSize)
+                    attrs = makeAttrs(element: element, font: font, color: uiColor(element.color))
+                    lines = wrap(value, attrs: attrs, maxWidth: maxWidth, maxLines: maxLines)
+                    guardCount += 1
+                }
             }
         }
 
