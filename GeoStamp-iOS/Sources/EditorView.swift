@@ -292,7 +292,8 @@ struct WatermarkCanvas: View {
                     .position(x: fit.midX, y: fit.midY)
                     .allowsHitTesting(false)
             }
-            if vm.selected, let template = vm.template, let style = vm.style, overlayScale > 0 {
+            if vm.selected, let template = vm.template, let style = vm.style,
+               let data = vm.watermarkData(), overlayScale > 0 {
                 let p = WatermarkRenderer.placement(
                     template: template, style: style, data: data,
                     imageWidth: imageSize.width, imageHeight: imageSize.height

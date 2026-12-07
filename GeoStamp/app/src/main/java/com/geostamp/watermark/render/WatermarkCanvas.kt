@@ -75,7 +75,7 @@ fun PhotoWatermarkCanvas(
         )
 
         if (template != null && data != null && style != null) {
-            val placement = WatermarkRenderer.placement(template, style, fit.width, fit.height)
+            val placement = WatermarkRenderer.placement(template, style, data, fit.width, fit.height)
             val canvasX = fit.left + placement.x
             val canvasY = fit.top + placement.y
             val scaled = Placement(canvasX, canvasY, placement.width, placement.height)
@@ -140,7 +140,7 @@ fun TemplateThumb(
                 offsetX = 0f,
                 offsetY = 0f,
             )
-            val placement = WatermarkRenderer.placement(template, thumbStyle, size.width, size.height)
+            val placement = WatermarkRenderer.placement(template, thumbStyle, data, size.width, size.height)
             drawIntoCanvas { canvas ->
                 WatermarkRenderer.draw(canvas.nativeCanvas, template, data, thumbStyle, placement)
             }
@@ -168,7 +168,7 @@ fun PreviewPlaceholder(
     Canvas(modifier = modifier) {
         drawRect(Color(0xFF1B2029))
         if (template != null && data != null && style != null) {
-            val placement = WatermarkRenderer.placement(template, style, size.width, size.height)
+            val placement = WatermarkRenderer.placement(template, style, data, size.width, size.height)
             drawIntoCanvas { canvas ->
                 WatermarkRenderer.draw(canvas.nativeCanvas, template, data, style, placement)
             }

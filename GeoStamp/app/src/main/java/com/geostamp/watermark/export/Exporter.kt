@@ -26,7 +26,7 @@ object Exporter {
     fun render(src: Bitmap, template: Template, data: WatermarkData, style: WatermarkStyle): Bitmap {
         val out = if (src.isMutable) src else (src.copy(Bitmap.Config.ARGB_8888, true) ?: src)
         val canvas = Canvas(out)
-        val placement = WatermarkRenderer.placement(template, style, out.width.toFloat(), out.height.toFloat())
+        val placement = WatermarkRenderer.placement(template, style, data, out.width.toFloat(), out.height.toFloat())
         WatermarkRenderer.draw(canvas, template, data, style, placement)
         return out
     }

@@ -3,6 +3,7 @@ package com.geostamp.watermark.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -21,6 +22,10 @@ data class SettingsSnapshot(
     val lastTemplateId: String? = null,
     val weather: String = "",
     val temperature: String = "",
+    /** 是否按经纬度联网获取天气。 */
+    val autoWeather: Boolean = true,
+    /** 当前天气是否来自自动获取（手填值优先）。 */
+    val weatherIsAuto: Boolean = false,
 )
 
 /**
@@ -34,6 +39,8 @@ class SettingsStore(private val context: Context) {
     private val lastTemplateKey = stringPreferencesKey("last_template")
     private val weatherKey = stringPreferencesKey("weather")
     private val temperatureKey = stringPreferencesKey("temperature")
+    private val autoWeatherKey = booleanPreferencesKey("auto_weather")
+    private val weatherAutoKey = booleanPreferencesKey("weather_is_auto")
 
     private fun keyOf(id: String) = stringPreferencesKey("api_key_$id")
 
@@ -50,6 +57,8 @@ class SettingsStore(private val context: Context) {
             lastTemplateId = prefs[lastTemplateKey],
             weather = prefs[weatherKey].orEmpty(),
             temperature = prefs[temperatureKey].orEmpty(),
+            autoWeather = prefs[autoWeatherKey] ?: true,
+            weatherIsAuto = prefs[weatherAutoKey] ?: false,
         )
     }
 
@@ -70,10 +79,27 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[lastTemplateKey] = templateId }
     }
 
+    /** 手动填写：写入后不再被自动天气覆盖。 */
     suspend fun setWeather(weather: String, temperature: String) {
         context.dataStore.edit { prefs ->
             prefs[weatherKey] = weather
             prefs[temperatureKey] = temperature
+            prefs[weatherAutoKey] = false
+        }
+    }
+
+    suspend fun setAutoWeather(on: Boolean) {
+        context.dataStore.edit { prefs -> prefs[autoWeatherKey] = on }
+    }
+
+    /** 自动天气写入：仅当当前没有手填值时覆盖。 */
+    suspend fun applyAutoWeather(condition: String, temperature: String) {
+        val current = snapshot()
+        if (current.weather.isNotBlank() && !current.weatherIsAuto) return
+        context.dataStore.edit { prefs ->
+            prefs[weatherKey] = condition
+            prefs[temperatureKey] = temperature
+            prefs[weatherAutoKey] = true
         }
     }
 }

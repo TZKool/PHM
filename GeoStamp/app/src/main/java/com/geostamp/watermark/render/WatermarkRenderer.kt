@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.geostamp.watermark.model.Anchor
+import com.geostamp.watermark.model.ContentItems
 import com.geostamp.watermark.model.Element
 import com.geostamp.watermark.model.Template
 import com.geostamp.watermark.model.WatermarkData
@@ -26,12 +27,46 @@ data class Placement(val x: Float, val y: Float, val width: Float, val height: F
  */
 object WatermarkRenderer {
 
-    fun placement(template: Template, style: WatermarkStyle, imageWidth: Float, imageHeight: Float): Placement {
+    /** 勾选但模板没有引用的内容项，追加为水印底部的额外行。 */
+    data class ExtraLine(val field: String, val text: String)
+
+    fun extraLines(template: Template, data: WatermarkData): List<ExtraLine> {
+        val used = template.elements.mapNotNull { it.field }.toSet()
+        val out = mutableListOf<ExtraLine>()
+        ContentItems.all.forEach { item ->
+            if (item.id in data.style.hiddenKeys) return@forEach
+            val shown = item.fields.any { it in used } ||
+                ((item.id == "latitude" || item.id == "longitude") && "coords" in used)
+            if (shown) return@forEach
+            for (f in item.fields) {
+                val text = data.resolve(f)
+                if (text.isNotBlank()) {
+                    out += ExtraLine(f, text)
+                    break
+                }
+            }
+        }
+        return out
+    }
+
+    fun extraHeightDesign(template: Template, lines: Int): Float {
+        if (lines <= 0) return 0f
+        val base = template.design.w * 0.030f
+        return base * 0.55f + lines * base * 1.35f
+    }
+
+    fun placement(template: Template, style: WatermarkStyle, data: WatermarkData, imageWidth: Float, imageHeight: Float): Placement =
+        placement(template, style, imageWidth, imageHeight, extraHeightDesign(template, extraLines(template, data).size))
+
+    fun placement(
+        template: Template, style: WatermarkStyle, imageWidth: Float, imageHeight: Float,
+        extraDesignHeight: Float = 0f,
+    ): Placement {
         val margin = imageWidth * template.margin
         // 水印严格按图片宽度等比缩放，预览与导出观感一致；再用边距与半屏高度兜底
         val ratio = template.widthRatio.coerceIn(0.2f, 0.98f)
         val boxWidth = minOf(imageWidth * ratio * style.scale, maxOf(imageWidth - margin * 2f, imageWidth * 0.2f))
-        val boxHeight = minOf(boxWidth / template.design.w * template.design.h, imageHeight * 0.6f)
+        val boxHeight = minOf(boxWidth / template.design.w * (template.design.h + extraDesignHeight), imageHeight * 0.6f)
         val baseX = when (template.anchor) {
             Anchor.TOP_LEFT, Anchor.CENTER_LEFT, Anchor.BOTTOM_LEFT -> margin
             Anchor.TOP_CENTER, Anchor.CENTER, Anchor.BOTTOM_CENTER -> (imageWidth - boxWidth) / 2f
@@ -71,8 +106,34 @@ object WatermarkRenderer {
         template.elements.forEach { element ->
             drawElement(canvas, element, template, data, style, scale, contentWidth)
         }
+
+        // 勾选但模板没有对应元素的内容：按顺序追加在模板内容下方
+        val extras = extraLines(template, data)
+        if (extras.isNotEmpty()) {
+            val base = template.design.w * 0.030f
+            val color = extraTextColor(template)
+            var y = template.design.h + base * 0.55f
+            extras.forEach { line ->
+                val el = Element(
+                    type = "text", text = line.text, x = 0f, y = y,
+                    w = template.design.w - template.bg.padding * 2f,
+                    size = base * 0.9f, color = color, weight = 400,
+                    align = "left", maxLines = 1, autoShrink = true,
+                )
+                drawElement(canvas, el, template, data, style, scale, contentWidth)
+                y += base * 1.35f
+            }
+        }
         canvas.restoreToCount(layer)
         canvas.restore()
+    }
+
+    /** 额外行文字颜色：浅色卡片用深色字，深色模板用浅色字。 */
+    fun extraTextColor(template: Template): String {
+        val fill = template.bg.fill ?: return "#FFFFFFE6"
+        val c = parseColor(fill)
+        val lum = 0.299f * Color.red(c) / 255f + 0.587f * Color.green(c) / 255f + 0.114f * Color.blue(c) / 255f
+        return if (lum > 0.6f) "#111827E6" else "#FFFFFFE6"
     }
 
     private fun drawBackground(canvas: Canvas, template: Template, placement: Placement, scale: Float) {

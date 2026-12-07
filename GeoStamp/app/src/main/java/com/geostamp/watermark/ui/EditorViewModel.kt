@@ -11,6 +11,7 @@ import com.geostamp.watermark.exif.ExifReader
 import com.geostamp.watermark.exif.PhotoLoader
 import com.geostamp.watermark.export.Exporter
 import com.geostamp.watermark.geo.GeoResolver
+import com.geostamp.watermark.geo.WeatherService
 import com.geostamp.watermark.geo.defaultHttpClient
 import com.geostamp.watermark.model.CoordFormat
 import com.geostamp.watermark.model.CoordSystem
@@ -148,7 +149,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setNote(value: String) = updateStyle { it.copy(note = value) }
     fun setTitle(value: String) = updateStyle { it.copy(title = value) }
     fun setCoordFormat(format: CoordFormat) = updateStyle { it.copy(coordFormat = format) }
-    fun setCoordSystem(system: CoordSystem) = updateStyle { it.copy(coordSystem = system) }
+    fun setCoordSystem(system: CoordSystem) {
+        if (_state.value.style?.coordSystem == system) return
+        updateStyle { it.copy(coordSystem = system) }
+        val meta = _state.value.meta
+        if (meta != null && meta.hasGps) {
+            _state.update { it.copy(geoMessage = "已切换到 ${system.label}，正在重新解析…") }
+            viewModelScope.launch { resolveInternal(meta, force = true) }
+        }
+    }
     fun setDecimalDigits(n: Int) = updateStyle { it.copy(decimalDigits = n.coerceIn(1, 8)) }
 
     fun setShowSeconds(value: Boolean) = updateStyle { it.copy(showSeconds = value) }
@@ -173,6 +182,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { resolveInternal(meta, force) }
     }
 
+    /** 按经纬度联网取天气；有手填值时不动。 */
+    private suspend fun refreshWeather(meta: PhotoMeta) {
+        val snap = settings.snapshot()
+        if (!snap.autoWeather) return
+        if (snap.weather.isNotBlank() && !snap.weatherIsAuto) return
+        val report = WeatherService.fetch(meta.lat, meta.lng) ?: return
+        val temp = kotlin.math.round(report.temperature).toInt().toString()
+        settings.applyAutoWeather(report.condition, temp)
+        _state.update { it.copy(weather = report.condition, temperature = temp) }
+    }
+
     private suspend fun resolveInternal(meta: PhotoMeta, force: Boolean) {
         val provName = com.geostamp.watermark.geo.Providers.info(_state.value.selectedProvider)?.name ?: "地图服务"
         _state.update { it.copy(geoState = GeoState.LOADING, geoMessage = "正在通过 $provName 解析地址…") }
@@ -194,6 +214,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 geoMessage = "${report.precisionLabel} · ${report.sourceLabel}",
             )
         }
+        refreshWeather(meta)
     }
 
     fun manualLocation(lat: Double, lng: Double) {
