@@ -9,8 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "1.1.6"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "1.1.7"
+    CURRENT_PROJECT_VERSION: "8"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
 
@@ -23,12 +23,13 @@ targets:
       - path: Resources/templates
         type: folder
         buildPhase: resources
+      - path: Resources/Assets.xcassets
     info:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: 经纬水印
-        CFBundleShortVersionString: "1.1.6"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "1.1.7"
+        CFBundleVersion: "8"
         LSRequiresIPhoneOS: true
         UIDeviceFamily: [1]
         UILaunchScreen: {}
@@ -43,6 +44,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.geostamp.watermark.ios
+        # 必须显式指定，否则 asset catalog 编译出 Assets.car 但不会被当作 App 图标
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 
   GeoStampTests:
     type: bundle.unit-test

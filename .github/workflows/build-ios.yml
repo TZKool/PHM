@@ -47,6 +47,9 @@ jobs:
             build 2>&1 | tail -60
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/GeoStamp.app Payload/
+          # 图标缺失会装成空白方块，这里设成硬性检查
+          test -f Payload/GeoStamp.app/Assets.car || (echo "ERROR: 缺少 Assets.car（图标未编译进包）" && exit 1)
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" Payload/GeoStamp.app/Info.plist > /dev/null             || (echo "ERROR: Info.plist 缺少 CFBundleIcons" && exit 1)
           zip -qry GeoStamp-unsigned.ipa Payload
           ls -lh GeoStamp-unsigned.ipa
 
