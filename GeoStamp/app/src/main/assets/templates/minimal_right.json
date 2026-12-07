@@ -1,0 +1,82 @@
+{
+  "id": "minimal_right",
+  "name": "极简右下",
+  "category": "极简轻量",
+  "desc": "小体量、不遮挡主体，适合人像与风景",
+  "anchor": "BOTTOM_RIGHT",
+  "design": {
+    "w": 460,
+    "h": 280
+  },
+  "widthRatio": 0.5,
+  "margin": 0.035,
+  "bg": {
+    "fill": "#4D000000",
+    "radius": 12,
+    "padding": 16
+  },
+  "shadow": true,
+  "elements": [
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 600,
+      "color": "#FFFFFF",
+      "maxLines": 1,
+      "field": "timeShort",
+      "x": 0,
+      "y": 0,
+      "w": 280,
+      "h": 64,
+      "size": 58
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#E6FFFFFF",
+      "maxLines": 1,
+      "field": "date",
+      "x": 0,
+      "y": 66,
+      "size": 26
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#F2FFFFFF",
+      "maxLines": 2,
+      "field": "address",
+      "x": 0,
+      "y": 104,
+      "w": 428,
+      "size": 22,
+      "autoShrink": true
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#B3FFFFFF",
+      "maxLines": 1,
+      "field": "coords",
+      "x": 0,
+      "y": 178,
+      "w": 428,
+      "size": 17
+    },
+    {
+      "type": "text",
+      "align": "right",
+      "weight": 400,
+      "color": "#99FFFFFF",
+      "maxLines": 1,
+      "field": "verify",
+      "x": 0,
+      "y": 212,
+      "w": 428,
+      "size": 14
+    }
+  ]
+}

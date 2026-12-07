@@ -1,0 +1,27 @@
+# 参考素材（版权原因不入库）
+Nipic_*.psd
+yuandaojingweixiangji_39.apk
+
+# 中间产物 / 临时文件
+work/
+generated-images/
+dist/
+*.log
+*.lck
+
+# 构建产物：二进制以 GitHub Release 附件分发
+GeoStamp-*.apk
+GeoStamp-*.zip
+GeoStamp/app/build/
+GeoStamp/build/
+GeoStamp/.gradle/
+GeoStamp/.kotlin/
+GeoStamp/local.properties
+
+# 签名密钥与密码（已在 GeoStamp/.gitignore 中，双保险）
+GeoStamp/keystore/
+GeoStamp/keystore.properties
+
+# 系统文件
+.DS_Store
+Thumbs.db

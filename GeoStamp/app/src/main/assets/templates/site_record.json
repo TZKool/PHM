@@ -1,0 +1,116 @@
+{
+  "id": "site_record",
+  "name": "现场记录",
+  "category": "经纬地址",
+  "desc": "红色项目标签，工程、巡检、外勤取证常用",
+  "anchor": "TOP_LEFT",
+  "design": {
+    "w": 860,
+    "h": 430
+  },
+  "widthRatio": 0.88,
+  "margin": 0.035,
+  "bg": {
+    "gradient": [
+      "#88000000",
+      "#00000000"
+    ],
+    "radius": 12
+  },
+  "shadow": true,
+  "elements": [
+    {
+      "type": "badge",
+      "fill": "#E11D48",
+      "color": "#FFFFFF",
+      "radius": 10,
+      "size": 34,
+      "paddingX": 16,
+      "paddingY": 8,
+      "weight": 700,
+      "field": "title",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 700,
+      "color": "#FFFFFF",
+      "maxLines": 1,
+      "field": "timeShort",
+      "x": 0,
+      "y": 76,
+      "w": 330,
+      "h": 140,
+      "size": 108
+    },
+    {
+      "type": "line",
+      "color": "#88FFFFFF",
+      "w": 4,
+      "x": 352,
+      "y": 88,
+      "h": 92
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#FFFFFF",
+      "maxLines": 1,
+      "field": "date",
+      "x": 378,
+      "y": 72,
+      "size": 42
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#E6FFFFFF",
+      "maxLines": 1,
+      "field": "weekdayWeather",
+      "x": 378,
+      "y": 128,
+      "size": 40
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#FFFFFF",
+      "maxLines": 2,
+      "field": "address",
+      "x": 0,
+      "y": 212,
+      "w": 700,
+      "size": 36,
+      "autoShrink": true
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#CCFFFFFF",
+      "maxLines": 1,
+      "field": "coords",
+      "x": 0,
+      "y": 306,
+      "w": 520,
+      "size": 24
+    },
+    {
+      "type": "text",
+      "align": "right",
+      "weight": 400,
+      "color": "#B3FFFFFF",
+      "maxLines": 1,
+      "field": "verify",
+      "x": 0,
+      "y": 344,
+      "w": 816,
+      "size": 16
+    }
+  ]
+}

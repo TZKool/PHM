@@ -1,0 +1,107 @@
+{
+  "id": "coords_panel",
+  "name": "经纬面板",
+  "category": "经纬地址",
+  "desc": "标准取证面板：经纬度、地址、时间、备注逐行可核查",
+  "anchor": "BOTTOM_LEFT",
+  "design": {
+    "w": 820,
+    "h": 340
+  },
+  "widthRatio": 0.9,
+  "margin": 0.03,
+  "bg": {
+    "fill": "#B30B1220",
+    "radius": 18,
+    "padding": 26,
+    "stroke": "#33FFFFFF",
+    "strokeWidth": 2
+  },
+  "shadow": true,
+  "elements": [
+    {
+      "type": "text",
+      "text": "现场拍照",
+      "x": 0,
+      "y": 0,
+      "size": 28,
+      "color": "#93C5FD",
+      "weight": 600
+    },
+    {
+      "type": "text",
+      "text": "LAT / LNG",
+      "x": 520,
+      "y": 3,
+      "w": 218,
+      "size": 18,
+      "color": "#64748B",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "field": "latValue",
+      "x": 0,
+      "y": 44,
+      "size": 38,
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "text",
+      "field": "lngValue",
+      "x": 0,
+      "y": 92,
+      "size": 38,
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "line",
+      "x": 0,
+      "y": 148,
+      "w": 716,
+      "h": 2,
+      "color": "#1FFFFFFF"
+    },
+    {
+      "type": "text",
+      "field": "address",
+      "x": 0,
+      "y": 160,
+      "w": 716,
+      "size": 32,
+      "color": "#FFFFFF",
+      "maxLines": 2,
+      "autoShrink": true
+    },
+    {
+      "type": "text",
+      "field": "datetime",
+      "x": 0,
+      "y": 240,
+      "w": 470,
+      "size": 28,
+      "color": "#FFFFFF",
+      "mono": true
+    },
+    {
+      "type": "text",
+      "field": "verify",
+      "x": 0,
+      "y": 242,
+      "w": 716,
+      "size": 18,
+      "color": "#7DD3FC",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "field": "note",
+      "x": 0,
+      "y": 284,
+      "w": 716,
+      "size": 22,
+      "color": "#94A3B8",
+      "maxLines": 1
+    }
+  ]
+}

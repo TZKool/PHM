@@ -1,0 +1,114 @@
+{
+  "id": "coord_grid",
+  "name": "经纬网格",
+  "category": "经纬地址",
+  "desc": "深空底 + 青色坐标，测绘、无人机、科考风格",
+  "anchor": "BOTTOM_LEFT",
+  "design": {
+    "w": 760,
+    "h": 390
+  },
+  "widthRatio": 0.86,
+  "margin": 0.03,
+  "bg": {
+    "fill": "#CC08111F",
+    "radius": 10,
+    "padding": 24,
+    "stroke": "#6622D3EE",
+    "strokeWidth": 2
+  },
+  "shadow": true,
+  "elements": [
+    {
+      "type": "rect",
+      "fill": "#00000000",
+      "radius": 4,
+      "x": 0,
+      "y": 0,
+      "w": 26,
+      "h": 26,
+      "stroke": "#22D3EE",
+      "strokeWidth": 3
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 600,
+      "color": "#22D3EE",
+      "maxLines": 1,
+      "text": "GEO / STAMP",
+      "x": 38,
+      "y": 0,
+      "size": 22,
+      "mono": true
+    },
+    {
+      "type": "text",
+      "align": "right",
+      "weight": 400,
+      "color": "#94A3B8",
+      "maxLines": 1,
+      "field": "timeShort",
+      "x": 450,
+      "y": 0,
+      "w": 300,
+      "size": 22,
+      "mono": true
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 600,
+      "color": "#E0F2FE",
+      "maxLines": 1,
+      "field": "latValue",
+      "x": 0,
+      "y": 56,
+      "size": 42
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 600,
+      "color": "#E0F2FE",
+      "maxLines": 1,
+      "field": "lngValue",
+      "x": 0,
+      "y": 112,
+      "size": 42
+    },
+    {
+      "type": "line",
+      "color": "#3322D3EE",
+      "w": 712,
+      "x": 0,
+      "y": 172,
+      "h": 2
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#CBD5E1",
+      "maxLines": 2,
+      "field": "address",
+      "x": 0,
+      "y": 188,
+      "w": 712,
+      "size": 28,
+      "autoShrink": true
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#64748B",
+      "maxLines": 1,
+      "field": "verify",
+      "x": 0,
+      "y": 312,
+      "w": 712,
+      "size": 16
+    }
+  ]
+}

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>经纬水印 · GeoStamp 交互原型</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="aurora"></div>
+<main class="shell">
+  <section class="intro">
+    <div class="brand">
+      <div class="mark">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M24 6c-7 0-12.6 5.6-12.6 12.6C11.4 28 24 42 24 42s12.6-14 12.6-23.4C36.6 11.6 31 6 24 6Zm0 17.2a4.6 4.6 0 1 1 0-9.2 4.6 4.6 0 0 1 0 9.2Z" fill="#FFC400"/>
+          <path d="M8 45h32" stroke="#4DA3FF" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>经纬水印 <span>GeoStamp</span></h1>
+        <p class="tagline">导入照片 · 读 EXIF · 多源逆地理 · 实时水印</p>
+      </div>
+    </div>
+
+    <p class="lead">
+      这是安卓 App 的交互原型：水印按 <b>1000 宽逻辑画布</b>设计，预览与导出一致；
+      拖拽定位、双指缩放、长按改备注，右侧直接操作体验。
+    </p>
+
+    <div class="cards">
+      <article class="card">
+        <h2>核心链路</h2>
+        <ol class="steps">
+          <li><b>EXIF</b>：GPS（WGS84）、拍摄时间、机型、镜头、定位精度。</li>
+          <li><b>坐标纠偏</b>：WGS84 → GCJ-02 / BD-09，避免 300~700m 偏移。</li>
+          <li><b>多源逆地理</b>：高德 / 腾讯 / 百度 / 天地图 / OSM 并发，按门牌、POI、街道粒度择优。</li>
+          <li><b>水质印</b>：模板 JSON 驱动，地址、经纬、时间分别可绑定。</li>
+          <li><b>导出</b>：原图分辨率重绘，JPEG 95，回写 EXIF。</li>
+        </ol>
+      </article>
+
+      <article class="card">
+        <h2>服务精度与配额</h2>
+        <table class="providers">
+          <thead><tr><th>服务</th><th>坐标系</th><th>个人免费</th></tr></thead>
+          <tbody>
+            <tr><td>高德</td><td>GCJ-02</td><td>5000/日</td></tr>
+            <tr><td>腾讯</td><td>GCJ-02</td><td>6000/日</td></tr>
+            <tr><td>百度</td><td>BD-09</td><td>300/日</td></tr>
+            <tr><td>天地图</td><td>CGCS2000</td><td>≈7000/日</td></tr>
+            <tr><td>OSM</td><td>WGS84</td><td>1 次/秒</td></tr>
+          </tbody>
+        </table>
+        <p class="fine">配额以开放平台控制台为准。应用内可填自己的 Key，只存本机。</p>
+      </article>
+
+      <article class="card">
+        <h2>交互要点</h2>
+        <ul class="tips">
+          <li>拖动画面移动水印；滚轮 / 双指缩放整体大小。</li>
+          <li>长按水印 0.5 秒编辑备注；黄虚线是水印边界。</li>
+          <li>样式页调大小、不透明度、字号、坐标格式。</li>
+          <li>内容页改标题、天气、备注，重新解析地址。</li>
+          <li>导出按钮生成原尺寸 PNG（原型用 PNG，App 用 JPEG）。</li>
+        </ul>
+      </article>
+    </div>
+
+    <footer class="foot">
+      <span>原型数据为示例，不用于真实取证。</span>
+      <span>设计方案见 docs/产品设计与技术方案.md</span>
+    </footer>
+  </section>
+
+  <section class="stage">
+    <div class="phone" id="phone">
+      <div class="phone-top">
+        <span class="clock">09:13</span>
+        <span class="notch"></span>
+        <span class="icons">5G ▮▮</span>
+      </div>
+      <div class="screen">
+        <header class="appbar">
+          <div class="appbar-title">
+            <strong>经纬水印</strong>
+            <span id="tplName">经纬面板</span>
+          </div>
+          <div class="appbar-actions">
+            <button class="icon" id="btnPhoto" title="更换照片">+</button>
+            <button class="icon" id="btnSettings" title="设置">⚙</button>
+            <button class="primary" id="btnExport">导出</button>
+          </div>
+        </header>
+
+        <div class="viewer" id="viewer">
+          <canvas id="stageCanvas"></canvas>
+          <div class="geo-badge" id="geoBadge">
+            <i class="dot"></i><span id="geoText">高德 · 精确到 POI/楼栋 · 32m</span>
+          </div>
+          <div class="gesture-hint" id="hint">拖动定位 · 滚轮缩放 · 长按备注</div>
+          <div class="loading" id="loading" hidden>
+            <div class="spinner"></div>
+            <p>正在比对多个地图服务…</p>
+          </div>
+        </div>
+
+        <nav class="tabs" id="tabs">
+          <button class="tab active" data-panel="templates">模板</button>
+          <button class="tab" data-panel="style">样式</button>
+          <button class="tab" data-panel="content">内容</button>
+        </nav>
+
+        <div class="panel" id="panel-templates">
+          <div class="tpl-group">
+            <h3>经纬地址</h3>
+            <div class="tpl-row" data-cat="经纬地址"></div>
+          </div>
+          <div class="tpl-group">
+            <h3>打卡记录</h3>
+            <div class="tpl-row" data-cat="打卡记录"></div>
+          </div>
+          <div class="tpl-group">
+            <h3>极简轻量</h3>
+            <div class="tpl-row" data-cat="极简轻量"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-style" hidden>
+          <label class="slider-row">
+            <span>大小</span>
+            <input type="range" id="scale" min="45" max="220" value="100" />
+            <em id="scaleVal">100%</em>
+          </label>
+          <label class="slider-row">
+            <span>不透明度</span>
+            <input type="range" id="opacity" min="20" max="100" value="100" />
+            <em id="opacityVal">100%</em>
+          </label>
+          <label class="slider-row">
+            <span>字号</span>
+            <input type="range" id="fontScale" min="70" max="160" value="100" />
+            <em id="fontScaleVal">100%</em>
+          </label>
+          <div class="row">
+            <button class="chip active" id="fmtDecimal">十进制</button>
+            <button class="chip" id="fmtDms">度分秒</button>
+            <label class="switch"><input type="checkbox" id="showSeconds" checked /> 显示秒</label>
+          </div>
+          <div class="row">
+            <button class="ghost" id="resetPos">复位位置</button>
+            <button class="ghost" id="resetAll">恢复默认</button>
+          </div>
+          <p class="fine">提示：水印坐标基于设计画布，缩放时整框等比，不会稀排。</p>
+        </div>
+
+        <div class="panel" id="panel-content" hidden>
+          <div class="row two">
+            <label class="field"><span>项目 / 标题</span><input id="titleInput" value="现场记录" maxlength="20" /></label>
+            <label class="field"><span>天气</span><input id="weatherInput" value="晴" maxlength="6" /></label>
+          </div>
+          <label class="field"><span>备注（长按水印也可编辑）</span><input id="noteInput" value="3 号楼钢筋验收" maxlength="60" /></label>
+          <div class="row two">
+            <label class="field"><span>气温 ℃</span><input id="tempInput" value="11" maxlength="4" /></label>
+            <label class="field"><span>地址来源</span>
+              <select id="providerSelect">
+                <option value="amap">高德（POI 32m）</option>
+                <option value="tencent">腾讯（48m）</option>
+                <option value="baidu">百度（65m）</option>
+                <option value="tianditu">天地图（区县）</option>
+                <option value="osm">OSM（粗粒度）</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="ghost" id="btnResolve">重新解析地址</button>
+            <button class="ghost" id="btnCoords">手动输入坐标</button>
+          </div>
+          <div class="detail" id="detailCard">
+            <div class="detail-head"><b>定位与地址</b><span id="detailPrecision">精确到 POI/楼栋 · 对比 5 源</span></div>
+            <p id="detailCoords">纬度 46.272395  经度 124.860416</p>
+            <p class="addr" id="detailAddress">大庆市红岗区第五采油厂 · 生产维修大队</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="stage-note">原型：点击水印可选中，拖动改位置，滚轮机双指缩放；导出会生成原尺寸 PNG。</p>
+  </section>
+</main>
+
+<!-- 设置抽屉 -->
+<div class="sheet-mask" id="sheetMask" hidden>
+  <div class="sheet" id="sheet">
+    <header><h2>地图服务与 Key</h2><button class="icon" id="closeSheet">×</button></header>
+    <p class="fine">未填 Key 的服务自动跳过；Key 只保存在本机。</p>
+    <div class="provider-list" id="providerList"></div>
+    <button class="primary wide" id="sheetDone">完成</button>
+  </div>
+</div>
+
+<!-- 备注弹窗 -->
+<div class="dialog-mask" id="noteDialog" hidden>
+  <div class="dialog">
+    <h2>水印备注</h2>
+    <p class="fine">例如：3 号楼钢筋验收 / 甲方现场确认</p>
+    <input id="noteDialogInput" maxlength="60" />
+    <div class="dialog-actions">
+      <button class="ghost" id="noteCancel">取消</button>
+      <button class="primary" id="noteConfirm">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 脱敏坐标弹窗 -->
+<div class="dialog-mask" id="coordDialog" hidden>
+  <div class="dialog">
+    <h2>手动输入坐标</h2>
+    <p class="fine">WGS84 十进制，例如 46.272395 / 124.860416</p>
+    <label class="field"><span>纬度</span><input id="latInput" value="46.272395" /></label>
+    <label class="field"><span>经度</span><input id="lngInput" value="124.860416" /></label>
+    <div class="dialog-actions">
+      <button class="ghost" id="coordCancel">取消</button>
+      <button class="primary" id="coordConfirm">确定并解析</button>
+    </div>
+  </div>
+</div>
+
+<script src="templates.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

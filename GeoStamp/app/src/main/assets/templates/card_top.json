@@ -1,0 +1,84 @@
+{
+  "id": "card_top",
+  "name": "打卡卡片",
+  "category": "打卡记录",
+  "desc": "浅色圆角卡片，适合办公、探店、日常记录",
+  "anchor": "TOP_LEFT",
+  "design": {
+    "w": 640,
+    "h": 400
+  },
+  "widthRatio": 0.62,
+  "margin": 0.035,
+  "bg": {
+    "fill": "#F5FFFFFF",
+    "radius": 20,
+    "padding": 24
+  },
+  "shadow": true,
+  "textTheme": "dark",
+  "elements": [
+    {
+      "type": "badge",
+      "fill": "#2F80ED",
+      "color": "#FFFFFF",
+      "radius": 9,
+      "size": 30,
+      "paddingX": 14,
+      "paddingY": 6,
+      "weight": 700,
+      "text": "打卡记录",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 700,
+      "color": "#111827",
+      "maxLines": 1,
+      "field": "timeShort",
+      "x": 0,
+      "y": 68,
+      "w": 380,
+      "h": 120,
+      "size": 100
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#374151",
+      "maxLines": 1,
+      "field": "date",
+      "x": 2,
+      "y": 184,
+      "size": 30
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#111827",
+      "maxLines": 2,
+      "field": "address",
+      "x": 2,
+      "y": 226,
+      "w": 560,
+      "size": 28,
+      "autoShrink": true
+    },
+    {
+      "type": "text",
+      "align": "left",
+      "weight": 400,
+      "color": "#9CA3AF",
+      "maxLines": 1,
+      "field": "verify",
+      "x": 2,
+      "y": 316,
+      "w": 560,
+      "size": 18
+    }
+  ]
+}

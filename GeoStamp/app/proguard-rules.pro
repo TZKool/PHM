@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.**
+-keepclassmembers class com.geostamp.watermark.model.** { *; }
+-keep class com.geostamp.watermark.model.** { *; }
