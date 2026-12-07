@@ -109,6 +109,50 @@ final class ImportPipelineTests: XCTestCase {
         XCTAssertLessThanOrEqual(narrow.width + narrow.x, 400.5, "水印越出画面右侧")
     }
 
+    /// 把 8 套模板叠在示例照片上导出 PNG，CI 收集成 artifact 供人工检查排版。
+    func testRenderSamplesForVisualCheck() throws {
+        let data = try Fixture.jpeg(width: 3024, height: 4032, lat: 39.9087, lng: 116.3975)
+        let meta = ExifService.readMeta(from: data)
+        let photo = try XCTUnwrap(ExifService.previewImage(from: data, maxSize: 1080))
+
+        let place = GeoPlace(
+            providerId: "amap", providerName: "高德地图",
+            address: "北京市海淀区中关村大街27号", poi: "中关村广场",
+            province: "北京市", city: "北京市", district: "海淀区",
+            township: "中关村街道", street: "中关村大街", number: "27号",
+            level: "门牌号", distance: 18
+        )
+        let report = GeoReport(
+            best: place, alternatives: [], mergedAddress: place.address,
+            precisionLabel: "精确到门牌号 · 18m", sourceLabel: "高德 + 腾讯 5 源比对"
+        )
+
+        let outDir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RENDER_OUT"] ?? NSTemporaryDirectory())
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let size = photo.size
+        for t in TemplateRepository().load() {
+            let style = WatermarkStyle(templateId: t.id)
+            let wm = WatermarkData(meta: meta, place: place, report: report, style: style,
+                                   weather: "晴", temperature: "11")
+            let fmt = UIGraphicsImageRendererFormat()
+            fmt.scale = 1
+            fmt.opaque = true
+            let composed = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+                photo.draw(in: CGRect(origin: .zero, size: size))
+                let p = WatermarkRenderer.placement(
+                    template: t, style: style, imageWidth: size.width, imageHeight: size.height
+                )
+                WatermarkRenderer.draw(context: ctx.cgContext, template: t, data: wm, style: style, placement: p)
+            }
+            if let png = composed.pngData() {
+                try png.write(to: outDir.appendingPathComponent("\(t.id).png"))
+            } else {
+                XCTFail("模板 \(t.id) 导出失败")
+            }
+        }
+    }
+
     func testTemplatesAllRender() throws {
         let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 22.5431, lng: 114.0579)
         let meta = ExifService.readMeta(from: data)
