@@ -1,5 +1,7 @@
 import SwiftUI
+import UIKit
 import PhotosUI
+import UniformTypeIdentifiers
 
 @main
 struct GeoStampApp: App {
@@ -32,6 +34,8 @@ struct EditorRoute: View {
     @State private var showNote = false
     @State private var showManual = false
     @State private var showShare = false
+    @State private var showFileImporter = false
+    @State private var showDiag = false
     @State private var noteDraft = ""
     @State private var latDraft = ""
     @State private var lngDraft = ""
@@ -48,12 +52,36 @@ struct EditorRoute: View {
         .onChange(of: pickerItem) { item in
             guard let item = item else { return }
             pickerItem = nil
+            Diagnostics.log("pick.photos", "拿到相册条目")
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
                     vm.loadPhoto(data)
                 } else {
                     vm.message = "照片读取失败，换一张试试"
+                    Diagnostics.log("pick.photos.fail", "loadTransferable 返回空")
                 }
+            }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                Diagnostics.log("pick.file", url.lastPathComponent)
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    vm.loadPhoto(data)
+                } else {
+                    vm.message = "文件读取失败，换一张试试"
+                    Diagnostics.log("pick.file.fail", "Data(contentsOf:) 为空")
+                }
+            case .failure(let error):
+                vm.message = "文件选择失败：\(error.localizedDescription)"
+                Diagnostics.log("pick.file.error", error.localizedDescription)
             }
         }
         .alert("编辑备注", isPresented: $showNote) {
@@ -117,6 +145,10 @@ struct EditorRoute: View {
                 Image(systemName: "photo.badge.plus")
                     .foregroundColor(Color.gsTextMain)
             }
+            Button { showFileImporter = true } label: {
+                Image(systemName: "folder")
+                    .foregroundColor(Color.gsTextMain)
+            }
             Button { showSettings = true } label: {
                 Image(systemName: "gearshape")
                     .foregroundColor(Color.gsTextMain)
@@ -164,7 +196,11 @@ struct EditorRoute: View {
                 } else if let preview = vm.preview {
                     WatermarkCanvas(vm: vm, container: geo.size)
                 } else {
-                    EmptyState(pickerItem: $pickerItem, onManual: { showManual = true })
+                    EmptyState(
+                        pickerItem: $pickerItem,
+                        onPickFile: { showFileImporter = true },
+                        onManual: { showManual = true }
+                    )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -425,6 +461,7 @@ struct PanelTabs: View {
 
 struct EmptyState: View {
     @Binding var pickerItem: PhotosPickerItem?
+    let onPickFile: () -> Void
     let onManual: () -> Void
 
     var body: some View {
@@ -451,6 +488,19 @@ struct EmptyState: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 9)
                 .background(Color.gsAccent, in: RoundedRectangle(cornerRadius: 12))
+            }
+            Button {
+                onPickFile()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder")
+                    Text("从「文件」导入")
+                }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(Color.gsTextMain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 11))
             }
             Button {
                 onManual()
@@ -734,6 +784,17 @@ struct SettingsSheet: View {
                     }
                 }
                 Section(footer: Text("未填任何 Key 时使用 OpenStreetMap 兜底（无需 Key，精度一般、限 1 次/秒）；国内想要门牌/POI 级精度，建议填高德或腾讯的 Key。")) {
+                    Button {
+                        showDiag = true
+                    } label: {
+                        HStack {
+                            Text("诊断日志")
+                            Spacer()
+                            Text("闪退排查用").font(.system(size: 12)).foregroundColor(.secondary)
+                        }
+                    }
+                }
+                Section {
                     Button(role: .destructive) {
                         dismiss()
                     } label: {
@@ -743,6 +804,9 @@ struct SettingsSheet: View {
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showDiag) {
+                DiagnosticSheet()
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
@@ -767,4 +831,77 @@ struct ActivityView: UIViewControllerRepresentable {
 
 extension Notification.Name {
     static let geostampPickPhoto = Notification.Name("geostamp.pickPhoto")
+}
+
+// MARK: - 诊断面板
+
+struct DiagnosticSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var shareURL: URL?
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                ScrollView {
+                    Text(text)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(Color.gsTextMain)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        let url = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("geostamp-diagnose.txt")
+                        try? text.write(to: url, atomically: true, encoding: .utf8)
+                        shareURL = url
+                    } label: {
+                        Label("导出日志", systemImage: "square.and.arrow.up")
+                    }
+                    Spacer()
+                }
+                .padding(12)
+                .background(Color.gsSurface1)
+            }
+            .navigationTitle("诊断日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("清空") {
+                        Diagnostics.clear()
+                        text = Diagnostics.tail()
+                    }
+                }
+            }
+            .sheet(item: Binding(
+                get: { shareURL.map { ShareItem(url: $0) } },
+                set: { if $0 == nil { shareURL = nil } }
+            )) { item in
+                ActivityView(items: [item.url])
+            }
+        }
+        .onAppear {
+            text = "设备内存：" + Diagnostics.memorySummary() + "\n\n" + Diagnostics.tail()
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct ShareItem: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
+struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

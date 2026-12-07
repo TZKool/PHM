@@ -66,9 +66,11 @@ enum ExifService {
         return Double(raw)
     }
 
-    /// 解码全尺寸图（已按 EXIF 方向摆正）。
-    static func fullImage(from data: Data) -> UIImage? {
-        decode(data: data, maxPixel: nil)
+    /// 解码用于导出的图（已按 EXIF 方向摆正）。
+    /// 长边超过 `limit` 时按比例降采样：48MP 原图直接全解码要 190MB 位图 + 190MB 画布，
+    /// 在手机上很容易被系统杀掉，4096 长边（约 16MP）印刷与屏幕查看都足够。
+    static func fullImage(from data: Data, limit: CGFloat = 4096) -> UIImage? {
+        decode(data: data, maxPixel: nil, limit: limit)
     }
 
     /// 解码降采样预览图（长边不小于 maxSize、最多 2 倍，兼顾清晰度与内存）。
@@ -76,29 +78,51 @@ enum ExifService {
         decode(data: data, maxPixel: maxSize)
     }
 
-    private static func decode(data: Data, maxPixel: CGFloat?) -> UIImage? {
-        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        let opts: [CFString: Any]
-        if let maxPixel = maxPixel {
-            // 先取一个不超过 2 倍上限的 2 的幂尺寸，避免大图整张解码
-            var sample: CGFloat = 1
+    private static func decode(data: Data, maxPixel: CGFloat?, limit: CGFloat? = nil) -> UIImage? {
+        autoreleasepool {
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil) else {
+                Diagnostics.log("decode", "CGImageSource 创建失败 bytes=\(data.count)")
+                return nil
+            }
+
+            var longSide = 0.0
+            var pixelCount = 0.0
             if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
                let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
                let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue {
-                let longSide = max(w, h)
-                while longSide / (sample * 2) >= maxPixel { sample *= 2 }
+                longSide = max(w, h)
+                pixelCount = w * h
             }
-            opts = options.merging([kCGImageSourceThumbnailMaxPixelSize: maxPixel * sample]) { _, new in new }
-        } else {
-            opts = options
+
+            var opts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+            ]
+
+            if let maxPixel = maxPixel {
+                // 大图（30MP 以上，iPhone 48MP 常见）先压目标长边，峰值内存更低。
+                var target = maxPixel
+                if pixelCount > 30_000_000 { target = min(target, 900) }
+                // ImageIO 会自己按 2 的幂做子采样；直接把目标长边交给它，
+                // 不要再乘 sample——那样 48MP 会被解码成 4300px（约 56MB），在容器环境里容易被系统杀掉。
+                opts[kCGImageSourceCreateThumbnailMaxPixelSize] = target
+                opts[kCGImageSourceCreateThumbnailFromImageAlways] = true
+                Diagnostics.log("decode.preview", "src=\(Int(longSide))px target=\(Int(target))px \(Diagnostics.memorySummary())")
+            } else if let limit = limit, longSide > limit {
+                opts[kCGImageSourceCreateThumbnailMaxPixelSize] = limit
+                opts[kCGImageSourceCreateThumbnailFromImageAlways] = true
+                Diagnostics.log("decode.capped", "src=\(Int(longSide))px limit=\(Int(limit))px \(Diagnostics.memorySummary())")
+            } else {
+                opts[kCGImageSourceCreateThumbnailFromImageAlways] = true
+                Diagnostics.log("decode.full", "src=\(Int(longSide))px \(Diagnostics.memorySummary())")
+            }
+
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
+                Diagnostics.log("decode", "缩略图解码失败")
+                return nil
+            }
+            return UIImage(cgImage: cg, scale: 1, orientation: .up)
         }
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
-        return UIImage(cgImage: cg, scale: 1, orientation: .up)
     }
 }
 

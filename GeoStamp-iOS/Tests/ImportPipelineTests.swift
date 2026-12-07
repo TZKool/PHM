@@ -1,0 +1,135 @@
+import XCTest
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+@testable import GeoStamp
+
+/// 导入链路回归测试：重点防「大图解码把内存打爆」这类只在真机上才暴露的问题。
+final class ImportPipelineTests: XCTestCase {
+
+    func testLargePhotoIsDownsampledAndKeepsExif() throws {
+        let data = try Fixture.jpeg(width: 6000, height: 4500, lat: 39.9087, lng: 116.3975)
+
+        let meta = ExifService.readMeta(from: data)
+        XCTAssertTrue(meta.hasGps, "GPS 未解析出来")
+        XCTAssertEqual(meta.latitude, 39.9087, accuracy: 0.0001)
+        XCTAssertEqual(meta.longitude, 116.3975, accuracy: 0.0001)
+
+        let preview = try XCTUnwrap(ExifService.previewImage(from: data, maxSize: 1080), "预览解码失败")
+        let longSide = max(preview.size.width, preview.size.height)
+        // ImageIO 按 2 的幂子采样，长边应落在 [1080, 2160)；
+        // 之前错乘 sample 会得到 4320，内存直接翻 4 倍。
+        XCTAssertLessThanOrEqual(longSide, 2160, "预览长边过大：\(longSide)")
+        XCTAssertGreaterThanOrEqual(longSide, 1000, "预览长边过小：\(longSide)")
+    }
+
+    func testExportCapsResolutionAndWritesGps() throws {
+        let data = try Fixture.jpeg(width: 6000, height: 4500, lat: 31.2304, lng: 121.4737)
+        let meta = ExifService.readMeta(from: data)
+        let templates = TemplateRepository().load()
+        let template = try XCTUnwrap(templates.first { $0.id == "coords_panel" })
+        let style = WatermarkStyle(templateId: template.id)
+        let watermark = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+
+        let url = try Exporter.export(
+            originalData: data, template: template, data: watermark, style: style, meta: meta
+        )
+        let out = try Data(contentsOf: url)
+        XCTAssertGreaterThan(out.count, 10_000, "导出文件过小")
+
+        let props = ImageIOReader.properties(of: out)
+        let w = (props?["PixelWidth"] as? Int) ?? 0
+        let h = (props?["PixelHeight"] as? Int) ?? 0
+        XCTAssertLessThanOrEqual(max(w, h), 4096, "导出长边未受限：\(w)x\(h)")
+        XCTAssertGreaterThan(max(w, h), 2000, "导出分辨率过低：\(w)x\(h)")
+
+        let gps = props?["GPS"] as? [String: Any]
+        XCTAssertNotNil(gps, "导出的 EXIF 丢了 GPS")
+    }
+
+    func testTemplatesAllRender() throws {
+        let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 22.5431, lng: 114.0579)
+        let meta = ExifService.readMeta(from: data)
+        let preview = try XCTUnwrap(ExifService.previewImage(from: data, maxSize: 1080))
+        let templates = TemplateRepository().load()
+        XCTAssertEqual(templates.count, 8)
+
+        for t in templates {
+            let style = WatermarkStyle(templateId: t.id)
+            let watermark = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+            let layer = WatermarkRenderer.renderWatermarkOnly(
+                template: t, data: watermark, style: style, imageSize: preview.size
+            )
+            XCTAssertNotNil(layer, "模板 \(t.id) 渲染失败")
+        }
+    }
+}
+
+// MARK: - 测试夹具
+
+enum ImageIOReader {
+    static func properties(of data: Data) -> [String: Any]? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any]
+        else { return nil }
+        return props
+    }
+}
+
+enum Fixture {
+
+    /// 生成一张带 GPS EXIF 的测试 JPEG。
+    static func jpeg(width: Int, height: Int, lat: Double, lng: Double) throws -> Data {
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else {
+            throw GeoError.message("测试图片创建失败")
+        }
+        // 画一点渐变，避免全黑图被编码器极端压缩
+        let colors = [
+            CGColor(srgbRed: 0.2, green: 0.35, blue: 0.6, alpha: 1),
+            CGColor(srgbRed: 0.8, green: 0.6, blue: 0.3, alpha: 1),
+        ] as CFArray
+        if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: nil) {
+            ctx.drawLinearGradient(
+                gradient,
+                start: .zero,
+                end: CGPoint(x: width, y: height),
+                options: []
+            )
+        }
+        guard let image = ctx.makeImage() else {
+            throw GeoError.message("测试图片渲染失败")
+        }
+
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(
+            out as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil
+        ) else {
+            throw GeoError.message("测试 JPEG 编码器创建失败")
+        }
+        let props: [CFString: Any] = [
+            "kCGImageDestinationLossyQuality" as CFString: 0.8,
+            kCGImagePropertyGPSDictionary: [
+                kCGImagePropertyGPSLatitude: abs(lat),
+                kCGImagePropertyGPSLatitudeRef: lat >= 0 ? "N" : "S",
+                kCGImagePropertyGPSLongitude: abs(lng),
+                kCGImagePropertyGPSLongitudeRef: lng >= 0 ? "E" : "W",
+            ] as [CFString: Any],
+            kCGImagePropertyExifDictionary: [
+                kCGImagePropertyExifDateTimeOriginal: "2026:12:07 09:13:24",
+            ] as [CFString: Any],
+            kCGImagePropertyTIFFDictionary: [
+                kCGImagePropertyTIFFModel: "iPhone 15 Pro Max",
+            ] as [CFString: Any],
+        ]
+        CGImageDestinationAddImage(dest, image, props as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else {
+            throw GeoError.message("测试 JPEG 写出失败")
+        }
+        return out as Data
+    }
+}

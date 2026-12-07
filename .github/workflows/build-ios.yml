@@ -22,6 +22,12 @@ jobs:
         working-directory: GeoStamp-iOS
         run: xcodegen generate
 
+      - name: Run import pipeline tests (simulator)
+        working-directory: GeoStamp-iOS
+        run: |
+          set -o pipefail
+          xcodebuild             -project GeoStamp.xcodeproj             -scheme GeoStamp             -configuration Debug             -destination 'platform=iOS Simulator,name=iPhone 16'             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO             test 2>&1 | tail -80
+
       - name: Build unsigned IPA (device, release)
         working-directory: GeoStamp-iOS
         run: |

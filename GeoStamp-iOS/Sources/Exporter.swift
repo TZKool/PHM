@@ -7,9 +7,12 @@ import UniformTypeIdentifiers
 enum Exporter {
 
     static func export(originalData: Data, template: Template, data: WatermarkData, style: WatermarkStyle, meta: PhotoMeta) throws -> URL {
+        Diagnostics.log("export.start", "bytes=\(originalData.count) \(Diagnostics.memorySummary())")
         guard let image = ExifService.fullImage(from: originalData) else {
+            Diagnostics.log("export.fail", "原图解码失败")
             throw GeoError.message("原图解码失败")
         }
+        Diagnostics.log("export.decoded", "\(Int(image.size.width))x\(Int(image.size.height))")
         let size = image.size
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1

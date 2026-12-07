@@ -65,9 +65,18 @@ final class EditorViewModel: ObservableObject {
         loadingPhoto = true
         message = nil
         lastExportURL = nil
+        Diagnostics.log("import.start", "bytes=\(data.count) \(Diagnostics.memorySummary())")
         Task {
-            let preview = await Task.detached { ExifService.previewImage(from: data, maxSize: 1080) }.value
-            let meta = await Task.detached { ExifService.readMeta(from: data) }.value
+            let preview = await Task.detached(priority: .userInitiated) {
+                ExifService.previewImage(from: data, maxSize: 1080)
+            }.value
+            let meta = await Task.detached(priority: .userInitiated) {
+                ExifService.readMeta(from: data)
+            }.value
+            Diagnostics.log(
+                "import.decoded",
+                "preview=\(preview.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "nil") gps=\(meta.hasGps)"
+            )
             if let preview = preview {
                 originalData = data
                 self.preview = preview
@@ -82,8 +91,10 @@ final class EditorViewModel: ObservableObject {
                     geoMessage = "这张照片没有 GPS 信息"
                     report = nil
                 }
+                Diagnostics.log("import.done", Diagnostics.memorySummary())
             } else {
                 message = "这张照片读取失败，换一张试试"
+                Diagnostics.log("import.fail", "预览解码为空")
             }
             loadingPhoto = false
         }
@@ -218,15 +229,19 @@ final class EditorViewModel: ObservableObject {
         let base = Self.scaled(preview, maxPixel: 300)
         thumbBase = base
         let list = templates
+        Diagnostics.log("thumbs.start", "templates=\(list.count) base=\(Int(base.size.width))px")
         Task.detached(priority: .userInitiated) { [weak self] in
             var out: [String: UIImage] = [:]
             for t in list {
-                if let img = Self.renderThumb(template: t, base: base) {
+                // 每张缩略图单独释放临时缓冲，避免 8 张同时驻留拉高峰值
+                let img = autoreleasepool { Self.renderThumb(template: t, base: base) }
+                if let img = img {
                     out[t.id] = img
                 }
             }
             let result = out
             await MainActor.run { self?.thumbs = result }
+            Diagnostics.log("thumbs.done", "rendered=\(result.count)")
         }
     }
 
