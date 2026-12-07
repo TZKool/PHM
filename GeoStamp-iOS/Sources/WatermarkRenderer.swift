@@ -19,14 +19,56 @@ private func cg(_ f: Float) -> CGFloat { CGFloat(f) }
 /// 渲染始终发生在 UIGraphicsImageRenderer 上下文里（原点左上、y 向下），与安卓 Canvas 一致。
 enum WatermarkRenderer {
 
-    static func placement(template: Template, style: WatermarkStyle, imageWidth: CGFloat, imageHeight: CGFloat) -> Placement {
+    /// 勾选但模板里没有对应元素的内容项，追加为水印底部的额外行。
+    struct ExtraLine {
+        let field: String
+        let text: String
+    }
+
+    static func extraLines(template: Template, data: WatermarkData) -> [ExtraLine] {
+        let used = Set(template.elements.compactMap { $0.field })
+        var out: [ExtraLine] = []
+        for item in ContentItem.all {
+            if data.style.hiddenKeys.contains(item.id) { continue }
+            // 模板已经展示过这一项（含经纬度合体写法）就不重复追加
+            let shown = item.fields.contains { used.contains($0) }
+                || ((item.id == "latitude" || item.id == "longitude") && used.contains("coords"))
+            if shown { continue }
+            for f in item.fields {
+                let text = data.resolve(f)
+                if !text.isEmpty {
+                    out.append(ExtraLine(field: f, text: text))
+                    break
+                }
+            }
+        }
+        return out
+    }
+
+    static func extraHeightDesign(template: Template, lines: Int) -> CGFloat {
+        guard lines > 0 else { return 0 }
+        let base = cg(template.design.w) * 0.030
+        return base * 0.55 + CGFloat(lines) * base * 1.35
+    }
+
+    /// 带额外行的定位（预览、选中框、导出共用，保证三者一致）。
+    static func placement(template: Template, style: WatermarkStyle, data: WatermarkData, imageWidth: CGFloat, imageHeight: CGFloat) -> Placement {
+        let lines = extraLines(template: template, data: data).count
+        return placement(
+            template: template, style: style,
+            imageWidth: imageWidth, imageHeight: imageHeight,
+            extraDesignHeight: extraHeightDesign(template: template, lines: lines)
+        )
+    }
+
+    static func placement(template: Template, style: WatermarkStyle, imageWidth: CGFloat, imageHeight: CGFloat, extraDesignHeight: CGFloat = 0) -> Placement {
         let margin = imageWidth * cg(template.margin)
         // 水印尺寸严格按图片宽度等比缩放：同一模板在 1080 预览与 4096 导出上相对大小一致。
         // 再用安全边距与半屏高度兜底，避免极端宽高比时溢出画面。
         let ratio = min(max(cg(template.widthRatio), 0.2), 0.98)
         var boxWidth = imageWidth * ratio * cg(style.scale)
         boxWidth = min(boxWidth, max(imageWidth - margin * 2, imageWidth * 0.2))
-        var boxHeight = boxWidth / cg(template.design.w) * cg(template.design.h)
+        var boxHeight = boxWidth / cg(template.design.w) * (cg(template.design.h) + extraDesignHeight)
         boxHeight = min(boxHeight, imageHeight * 0.6)
         let baseX: CGFloat
         switch template.anchor {
@@ -63,6 +105,25 @@ enum WatermarkRenderer {
         let contentWidth = placement.width - padding * 2
         for element in template.elements {
             drawElement(context, element: element, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth)
+        }
+
+        // 勾选但模板没有对应元素的内容：按顺序追加在模板内容下方
+        let extras = extraLines(template: template, data: data)
+        if !extras.isEmpty {
+            let base = cg(template.design.w) * 0.030
+            let color = extraTextColor(template: template)
+            var y = cg(template.design.h) + base * 0.55
+            for line in extras {
+                let el = Element(
+                    type: "text", field: nil, text: line.text,
+                    x: 0, y: Float(y),
+                    w: Float(cg(template.design.w) - cg(template.bg.padding) * 2),
+                    size: Float(base * 0.9), color: color, weight: 400,
+                    align: "left", maxLines: 1, autoShrink: true
+                )
+                drawElement(context, element: el, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth)
+                y += base * 1.35
+            }
         }
         context.restoreGState()
     }
@@ -358,14 +419,16 @@ private static func drawBadge(_ context: CGContext, element: Element, data: Wate
             result.append(current.trimmingCharacters(in: .whitespaces))
         }
         return Array(result.prefix(maxLines))
-    }    /// 只渲染水印层（透明背景，尺寸与预览图一致），供实时预览叠加。
+    }
+
+    /// 只渲染水印层（透明背景，尺寸与预览图一致），供实时预览叠加。
     static func renderWatermarkOnly(template: Template, data: WatermarkData, style: WatermarkStyle, imageSize: CGSize) -> UIImage? {
         guard imageSize.width > 0, imageSize.height > 0 else { return nil }
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
         fmt.opaque = false
         return UIGraphicsImageRenderer(size: imageSize, format: fmt).image { ctx in
-            let placement = placement(template: template, style: style, imageWidth: imageSize.width, imageHeight: imageSize.height)
+            let placement = placement(template: template, style: style, data: data, imageWidth: imageSize.width, imageHeight: imageSize.height)
             draw(context: ctx.cgContext, template: template, data: data, style: style, placement: placement)
         }
     }
@@ -374,6 +437,18 @@ private static func drawBadge(_ context: CGContext, element: Element, data: Wate
     /// 直接塞 CGColor（CF 类型）会抛 `-[__NSCFType set]: unrecognized selector` 崩溃。
     static func uiColor(_ raw: String) -> UIColor {
         UIColor(cgColor: parseColor(raw))
+    }
+
+    /// 额外行文字颜色：浅色卡片模板用深色字，深色模板用浅色字。
+    static func extraTextColor(template: Template) -> String {
+        if let fill = template.bg.fill {
+            let comps = UIColor(cgColor: parseColor(fill)).cgColor.components ?? []
+            if comps.count >= 3 {
+                let lum = 0.299 * comps[0] + 0.587 * comps[1] + 0.114 * comps[2]
+                if lum > 0.6 { return "#111827E6" }
+            }
+        }
+        return "#FFFFFFE6"
     }
 
     static func parseColor(_ raw: String) -> CGColor {

@@ -86,6 +86,7 @@ final class EditorViewModel: ObservableObject {
                     geoState = .loading
                     geoMessage = "正在根据 GPS 解析地址…"
                     await resolve(force: true)
+                    await refreshWeather()
                 } else {
                     geoState = .noGps
                     geoMessage = "这张照片没有 GPS 信息"
@@ -134,7 +135,19 @@ final class EditorViewModel: ObservableObject {
     func setNote(_ v: String) { mutateStyle { $0.note = v } }
     func setTitle(_ v: String) { mutateStyle { $0.title = v } }
     func setCoordFormat(_ f: CoordFormat) { mutateStyle { $0.coordFormat = f } }
-    func setCoordSystem(_ s: CoordSystem) { mutateStyle { $0.coordSystem = s } }
+    func setCoordSystem(_ s: CoordSystem) {
+        guard style?.coordSystem != s else { return }
+        mutateStyle { $0.coordSystem = s }
+        rebuildThumbs()
+        if meta?.hasGps == true {
+            // 坐标基准变了，用新基准的坐标值再解析一次（地址一般不变，但显示值会变）
+            geoState = .loading
+            geoMessage = "已切换到 \(s.rawValue)，正在重新解析…"
+            Task { await resolve(force: true) }
+        } else {
+            geoMessage = "已切换到 \(s.rawValue)，水印坐标将按该基准换算"
+        }
+    }
     func setDecimalDigits(_ n: Int) { mutateStyle { $0.decimalDigits = min(max(n, 1), 8) } }
 
     /// 勾选/取消某个内容项：未勾选的项在模板里对应字段一律不输出。
@@ -142,12 +155,14 @@ final class EditorViewModel: ObservableObject {
         mutateStyle { s in
             if s.hiddenKeys.contains(key) { s.hiddenKeys.remove(key) } else { s.hiddenKeys.insert(key) }
         }
+        rebuildThumbs()
     }
 
     func setAllContent(_ on: Bool) {
         mutateStyle { s in
             s.hiddenKeys = on ? [] : Set(ContentItem.all.map(\.id))
         }
+        rebuildThumbs()
     }
 
     func setAddressOverride(_ v: String) {
@@ -204,7 +219,22 @@ final class EditorViewModel: ObservableObject {
         meta = m
         geoState = .loading
         geoMessage = "正在解析手动输入的坐标…"
-        Task { await resolve(force: true) }
+        Task {
+            await resolve(force: true)
+            await refreshWeather()
+        }
+    }
+
+    /// 按经纬度联网取天气；有手填值时不动，失败静默保留原值。
+    private func refreshWeather() async {
+        guard settings.autoWeather else { return }
+        guard let meta = meta, meta.hasGps else { return }
+        guard settings.weather.isEmpty || settings.weatherIsAuto else { return }
+        guard let report = await WeatherService.fetch(lat: meta.lat, lng: meta.lng) else { return }
+        settings.applyAutoWeather(report.condition, temperature: report.temperature)
+        objectWillChange.send()
+        rebuildThumbs()
+        Diagnostics.log("weather.auto", "\(report.condition) \(Int(report.temperature))℃")
     }
 
     // MARK: 设置
@@ -265,12 +295,22 @@ final class EditorViewModel: ObservableObject {
         let base = Self.scaled(preview, maxPixel: 300)
         thumbBase = base
         let list = templates
+        let meta = self.meta ?? PhotoMeta()
+        let report = self.report
+        let style = self.style ?? WatermarkStyle(templateId: "")
+        let weather = settings.weather
+        let temperature = settings.temperature
         Diagnostics.log("thumbs.start", "templates=\(list.count) base=\(Int(base.size.width))px")
         Task.detached(priority: .userInitiated) { [weak self] in
             var out: [String: UIImage] = [:]
             for t in list {
                 // 每张缩略图单独释放临时缓冲，避免 8 张同时驻留拉高峰值
-                let img = autoreleasepool { Self.renderThumb(template: t, base: base) }
+                let img = autoreleasepool {
+                    Self.renderThumb(
+                        template: t, base: base, meta: meta, report: report,
+                        style: style, weather: weather, temperature: temperature
+                    )
+                }
                 if let img = img {
                     out[t.id] = img
                 }
@@ -293,17 +333,30 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
-    nonisolated private static func renderThumb(template: Template, base: UIImage?) -> UIImage? {
+    nonisolated private static func renderThumb(
+        template: Template, base: UIImage?,
+        meta: PhotoMeta, report: GeoReport?, style baseStyle: WatermarkStyle,
+        weather: String, temperature: String
+    ) -> UIImage? {
         guard let base = base else { return nil }
         let size = base.size
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
         fmt.opaque = false
-        let style = WatermarkStyle(templateId: template.id)
+        // 缩略图沿用当前样式与内容勾选，只替换模板本身
+        var style = baseStyle
+        style.templateId = template.id
+        let data = WatermarkData(
+            meta: meta, place: report?.best, report: report, style: style,
+            weather: weather, temperature: temperature
+        )
         return UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             base.draw(in: CGRect(origin: .zero, size: size))
-            let placement = WatermarkRenderer.placement(template: template, style: style, imageWidth: size.width, imageHeight: size.height)
-            WatermarkRenderer.draw(context: ctx.cgContext, template: template, data: WatermarkData(meta: PhotoMeta(), place: nil, report: nil, style: style), style: style, placement: placement)
+            let placement = WatermarkRenderer.placement(
+                template: template, style: style, data: data,
+                imageWidth: size.width, imageHeight: size.height
+            )
+            WatermarkRenderer.draw(context: ctx.cgContext, template: template, data: data, style: style, placement: placement)
         }
     }
 }

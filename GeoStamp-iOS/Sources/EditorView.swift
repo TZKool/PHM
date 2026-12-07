@@ -294,7 +294,7 @@ struct WatermarkCanvas: View {
             }
             if vm.selected, let template = vm.template, let style = vm.style, overlayScale > 0 {
                 let p = WatermarkRenderer.placement(
-                    template: template, style: style,
+                    template: template, style: style, data: data,
                     imageWidth: imageSize.width, imageHeight: imageSize.height
                 )
                 RoundedRectangle(cornerRadius: 8)
@@ -383,7 +383,7 @@ struct WatermarkLayer: UIViewRepresentable {
                 Diagnostics.log("overlay.draw", key)
             }
             let placement = WatermarkRenderer.placement(
-                template: template, style: style,
+                template: template, style: style, data: data,
                 imageWidth: bounds.width, imageHeight: bounds.height
             )
             WatermarkRenderer.draw(context: ctx, template: template, data: data, style: style, placement: placement)
@@ -1006,6 +1006,13 @@ struct SettingsSheet: View {
                         }
                         .padding(.vertical, 3)
                     }
+                }
+                Section(footer: Text("开启后按照片经纬度联网获取当前天气（Open-Meteo，免 Key）。手填的天气优先，不会被自动值覆盖。")) {
+                    Toggle("自动获取天气（联网）", isOn: Binding(
+                        get: { vm.settings.autoWeather },
+                        set: { vm.settings.setAutoWeather($0) }
+                    ))
+                    .tint(Color.gsAccent)
                 }
                 Section("手动天气（显示在水印中）") {
                     HStack {

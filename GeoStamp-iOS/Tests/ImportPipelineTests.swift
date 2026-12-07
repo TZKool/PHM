@@ -293,6 +293,53 @@ final class ImportPipelineTests: XCTestCase {
         XCTAssertTrue(three.contains("39.909"), "3 位小数：\(three)")
     }
 
+    /// 勾选模板没有引用的内容项时，必须追加成额外行并真的画出来。
+    func testExtraContentLinesAreAppended() throws {
+        let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 39.9087, lng: 116.3975)
+        var meta = ExifService.readMeta(from: data)
+        meta.model = "iPhone 15 Pro Max"
+        meta.brand = "Apple"
+        meta.iso = "100"
+        let template = try XCTUnwrap(TemplateRepository().load().first { $0.id == "card_top" })
+
+        // card_top 模板只用到 timeShort/date/address 等，不含设备型号
+        var style = WatermarkStyle(templateId: "card_top")
+        var wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+        let lines = WatermarkRenderer.extraLines(template: template, data: wm)
+        XCTAssertTrue(lines.contains { $0.text.contains("iPhone") }, "设备型号应作为额外行出现：\(lines.map(\.text))")
+
+        // 取消勾选后不再追加
+        style.hiddenKeys = ["device"]
+        wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+        XCTAssertFalse(WatermarkRenderer.extraLines(template: template, data: wm).contains { $0.text.contains("iPhone") })
+
+        // 额外行会改变盒高
+        style.hiddenKeys = []
+        wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+        let withLines = WatermarkRenderer.placement(template: template, style: style, data: wm, imageWidth: 1200, imageHeight: 1600)
+        let none = WatermarkRenderer.placement(template: template, style: style, imageWidth: 1200, imageHeight: 1600, extraDesignHeight: 0)
+        XCTAssertGreaterThan(withLines.height, none.height, "有额外行时盒高应增加")
+
+        // 像素上确实多了内容
+        let a = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: template, data: wm, style: style, imageSize: CGSize(width: 600, height: 800)))
+        style.hiddenKeys = ["device", "brand", "iso"]
+        let b = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: template, data: WatermarkData(meta: meta, place: nil, report: nil, style: style),
+            style: style, imageSize: CGSize(width: 600, height: 800)))
+        XCTAssertGreaterThan(PixelBuffer(a).paintedPixels(), 0)
+        XCTAssertGreaterThan(PixelBuffer(a).paintedPixels(), PixelBuffer(b).paintedPixels(), "勾选更多内容后，绘制区域应更大")
+    }
+
+    /// 天气代码映射（纯函数，不联网）。
+    func testWeatherCodesMapToChinese() {
+        XCTAssertEqual(WeatherService.condition(code: 0), "晴")
+        XCTAssertEqual(WeatherService.condition(code: 3), "阴")
+        XCTAssertEqual(WeatherService.condition(code: 61), "小雨")
+        XCTAssertEqual(WeatherService.condition(code: 95), "雷阵雨")
+        XCTAssertFalse(WeatherService.condition(code: 2).isEmpty)
+    }
+
     func testTemplatesAllRender() throws {
         let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 22.5431, lng: 114.0579)
         let meta = ExifService.readMeta(from: data)
@@ -339,6 +386,17 @@ struct PixelBuffer {
     }
 
     /// 两图差异像素数（单通道差 > 8 才计入）。
+    /// 不透明像素数（用于比较两次渲染画了多少东西）。
+    func paintedPixels() -> Int {
+        var count = 0
+        var i = 0
+        while i + 3 < bytes.count {
+            if bytes[i + 3] > 8 { count += 1 }
+            i += 4
+        }
+        return count
+    }
+
     func differingPixels(from other: PixelBuffer) -> Int {
         guard width == other.width, height == other.height else { return Int.max }
         var count = 0

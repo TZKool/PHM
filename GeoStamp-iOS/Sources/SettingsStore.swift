@@ -12,6 +12,10 @@ final class SettingsStore: ObservableObject {
     @Published var lastTemplateId: String?
     @Published var weather: String
     @Published var temperature: String
+    /// 开启后按照片经纬度联网获取天气；手填值仍然优先。
+    @Published var autoWeather: Bool
+    /// 当前天气是否由自动获取写入（用于界面标注「自动」）。
+    @Published var weatherIsAuto: Bool
 
     private let defaults: UserDefaults
     private let keysKey = "geostamp.keys"
@@ -20,6 +24,8 @@ final class SettingsStore: ObservableObject {
     private let lastTemplateKey = "geostamp.lastTemplate"
     private let weatherKey = "geostamp.weather"
     private let temperatureKey = "geostamp.temperature"
+    private let autoWeatherKey = "geostamp.autoWeather"
+    private let weatherAutoKey = "geostamp.weatherIsAuto"
 
     static let defaultProvider = "amap"
 
@@ -41,6 +47,8 @@ final class SettingsStore: ObservableObject {
         lastTemplateId = defaults.string(forKey: lastTemplateKey)
         weather = defaults.string(forKey: weatherKey) ?? ""
         temperature = defaults.string(forKey: temperatureKey) ?? ""
+        autoWeather = defaults.object(forKey: autoWeatherKey) as? Bool ?? true
+        weatherIsAuto = defaults.object(forKey: weatherAutoKey) as? Bool ?? false
     }
 
     struct Snapshot {
@@ -52,7 +60,10 @@ final class SettingsStore: ObservableObject {
     }
 
     func snapshot() -> Snapshot {
-        Snapshot(keys: keys, providerId: providerId, lastTemplateId: lastTemplateId, weather: weather, temperature: temperature)
+        Snapshot(
+            keys: keys, providerId: providerId, lastTemplateId: lastTemplateId,
+            weather: weather, temperature: temperature
+        )
     }
 
     func setKey(_ providerId: String, _ value: String) {
@@ -76,10 +87,30 @@ final class SettingsStore: ObservableObject {
         defaults.set(id, forKey: lastTemplateKey)
     }
 
+    /// 手动填写：写入后不再被自动天气覆盖。
     func setWeather(_ w: String, temperature t: String) {
         weather = w
         temperature = t
+        weatherIsAuto = false
         defaults.set(w, forKey: weatherKey)
         defaults.set(t, forKey: temperatureKey)
+        defaults.set(false, forKey: weatherAutoKey)
+    }
+
+    func setAutoWeather(_ on: Bool) {
+        autoWeather = on
+        defaults.set(on, forKey: autoWeatherKey)
+    }
+
+    /// 自动天气写入：只有当前没有手填值时才覆盖，避免把用户输入冲掉。
+    func applyAutoWeather(_ condition: String, temperature t: Double) {
+        guard weather.isEmpty || weatherIsAuto else { return }
+        let tempText = String(Int(t.rounded()))
+        weather = condition
+        temperature = tempText
+        weatherIsAuto = true
+        defaults.set(condition, forKey: weatherKey)
+        defaults.set(tempText, forKey: temperatureKey)
+        defaults.set(true, forKey: weatherAutoKey)
     }
 }

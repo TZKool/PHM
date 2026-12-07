@@ -19,7 +19,7 @@ enum Exporter {
         fmt.opaque = true
         let composed = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             image.draw(in: CGRect(origin: .zero, size: size))
-            let placement = WatermarkRenderer.placement(template: template, style: style, imageWidth: size.width, imageHeight: size.height)
+            let placement = WatermarkRenderer.placement(template: template, style: style, data: data, imageWidth: size.width, imageHeight: size.height)
             WatermarkRenderer.draw(context: ctx.cgContext, template: template, data: data, style: style, placement: placement)
         }
         guard let cg = composed.cgImage else { throw GeoError.message("位图转换失败") }
