@@ -45,8 +45,14 @@ final class ImportPipelineTests: XCTestCase {
         XCTAssertLessThanOrEqual(max(w, h), 4096, "导出长边未受限：\(w)x\(h)")
         XCTAssertGreaterThan(max(w, h), 2000, "导出分辨率过低：\(w)x\(h)")
 
-        let gps = props?["GPS"] as? [String: Any]
-        XCTAssertNotNil(gps, "导出的 EXIF 丢了 GPS")
+        // ImageIO 的 GPS 属性键值是 "{GPS}"，不是字面量 "GPS"
+        let gpsKey = kCGImagePropertyGPSDictionary as String
+        let gps = props?[gpsKey] as? [String: Any]
+        XCTAssertNotNil(gps, "导出的 EXIF 丢了 GPS（键 \(gpsKey)）")
+        if let gps = gps {
+            let lat = (gps[kCGImagePropertyGPSLatitude as String] as? NSNumber)?.doubleValue
+            XCTAssertEqual(lat ?? 0, 31.2304, accuracy: 0.001)
+        }
     }
 
     func testTemplatesAllRender() throws {
