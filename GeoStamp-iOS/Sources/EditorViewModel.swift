@@ -110,7 +110,7 @@ final class EditorViewModel: ObservableObject {
 
     func onTransform(dx: CGFloat, dy: CGFloat, zoom: CGFloat) {
         mutateStyle { s in
-            s.scale = min(max(s.scale * zoom, 0.45), 2.2)
+            s.scale = min(max(s.scale * Float(zoom), 0.45), 2.2)
             s.offsetX = min(max(s.offsetX + Float(dx), -0.45), 0.45)
             s.offsetY = min(max(s.offsetY + Float(dy), -0.45), 0.45)
         }
@@ -230,7 +230,7 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
-    private static func scaled(_ image: UIImage, maxPixel: CGFloat) -> UIImage {
+    nonisolated private static func scaled(_ image: UIImage, maxPixel: CGFloat) -> UIImage {
         let longSide = max(image.size.width, image.size.height)
         guard longSide > maxPixel else { return image }
         let scale = maxPixel / longSide
@@ -242,7 +242,7 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
-    private static func renderThumb(template: Template, base: UIImage?) -> UIImage? {
+    nonisolated private static func renderThumb(template: Template, base: UIImage?) -> UIImage? {
         guard let base = base else { return nil }
         let size = base.size
         let fmt = UIGraphicsImageRendererFormat()

@@ -35,8 +35,6 @@ struct EditorRoute: View {
     @State private var noteDraft = ""
     @State private var latDraft = ""
     @State private var lngDraft = ""
-    @State private var lastDrag: CGSize = .zero
-    @State private var lastMag: CGFloat = 1
 
     var body: some View {
         VStack(spacing: 0) {
@@ -227,6 +225,9 @@ struct WatermarkCanvas: View {
     @ObservedObject var vm: EditorViewModel
     let container: CGSize
 
+    @State private var lastDrag: CGSize = .zero
+    @State private var lastMag: CGFloat = 1
+
     var body: some View {
         let imageSize = vm.preview?.size ?? .zero
         let fit = Self.aspectFitRect(imageSize, in: container)
@@ -334,22 +335,22 @@ struct WatermarkOverlay: View {
 
     private var renderKey: String {
         let d = snapshot
-        return [
-            template?.id ?? "-",
-            String(style?.scale ?? 0),
-            String(style?.offsetX ?? 0),
-            String(style?.offsetY ?? 0),
-            String(style?.opacity ?? 0),
-            String(style?.fontScale ?? 0),
-            style?.coordFormat.rawValue ?? "-",
-            String(style?.showSeconds ?? false),
-            style?.title ?? "",
-            style?.note ?? "",
-            d?.report?.mergedAddress ?? "",
-            d?.weather ?? "",
-            d?.temperature ?? "",
-            String(d?.meta.takenAtMs ?? 0),
-        ].joined(separator: "|")
+        var parts: [String] = []
+        parts.append(template?.id ?? "-")
+        parts.append(String(style?.scale ?? 0))
+        parts.append(String(style?.offsetX ?? 0))
+        parts.append(String(style?.offsetY ?? 0))
+        parts.append(String(style?.opacity ?? 0))
+        parts.append(String(style?.fontScale ?? 0))
+        parts.append(style?.coordFormat.rawValue ?? "-")
+        parts.append(String(style?.showSeconds ?? false))
+        parts.append(style?.title ?? "")
+        parts.append(style?.note ?? "")
+        parts.append(d?.report?.mergedAddress ?? "")
+        parts.append(d?.weather ?? "")
+        parts.append(d?.temperature ?? "")
+        parts.append(String(d?.meta.takenAtMs ?? 0))
+        return parts.joined(separator: "|")
     }
 }
 
@@ -512,15 +513,15 @@ struct StylePanel: View {
             VStack(spacing: 14) {
                 sliderRow("整体大小", value: Binding(
                     get: { Double(vm.style?.scale ?? 1) },
-                    set: { vm.mutateStyle { $0.scale = Float(min(max($0.scale, 0.45), 2.2)) } }
+                    set: { newValue in vm.mutateStyle { $0.scale = Float(min(max(newValue, 0.45), 2.2)) } }
                 ), in: 0.45...2.2)
                 sliderRow("不透明度", value: Binding(
                     get: { Double(vm.style?.opacity ?? 1) },
-                    set: { vm.mutateStyle { $0.opacity = Float(min(max($0.opacity, 0.2), 1)) } }
+                    set: { newValue in vm.mutateStyle { $0.opacity = Float(min(max(newValue, 0.2), 1)) } }
                 ), in: 0.2...1)
                 sliderRow("字号缩放", value: Binding(
                     get: { Double(vm.style?.fontScale ?? 1) },
-                    set: { vm.mutateStyle { $0.fontScale = Float(min(max($0.fontScale, 0.7), 1.6)) } }
+                    set: { newValue in vm.mutateStyle { $0.fontScale = Float(min(max(newValue, 0.7), 1.6)) } }
                 ), in: 0.7...1.6)
                 Button {
                     vm.resetPosition()
