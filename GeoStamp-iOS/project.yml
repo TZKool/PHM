@@ -9,8 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.1"
+    CURRENT_PROJECT_VERSION: "2"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
 
@@ -27,17 +27,22 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: 经纬水印
-        CFBundleShortVersionString: "1.1.0"
-        CFBundleVersion: "1"
-        UILaunchScreen:
-          UIColorName: ""
+        CFBundleShortVersionString: "1.1.1"
+        CFBundleVersion: "2"
+        LSRequiresIPhoneOS: true
+        UIDeviceFamily: [1]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # iOS 26 起 UIScene 生命周期为强制要求，SwiftUI App 必须声明 scene manifest
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         NSPhotoLibraryUsageDescription: 保存带水印的照片到相册，以及读取你选择导入的照片。
         NSPhotoLibraryAddUsageDescription: 将导出的水印照片保存到相册。
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.geostamp.watermark.ios
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
 
 schemes:
   GeoStamp:
