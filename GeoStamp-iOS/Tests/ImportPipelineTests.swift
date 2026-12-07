@@ -135,21 +135,22 @@ struct PixelBuffer {
     private let bytes: [UInt8]
 
     init(_ image: UIImage) {
-        width = Int(image.size.width)
-        height = Int(image.size.height)
-        let count = width * height * 4
-        var buffer = [UInt8](repeating: 0, count: count)
+        let w = max(Int(image.size.width), 1)
+        let h = max(Int(image.size.height), 1)
+        var buffer = [UInt8](repeating: 0, count: w * h * 4)
         if let cg = image.cgImage {
             buffer.withUnsafeMutableBytes { ptr in
                 guard let ctx = CGContext(
-                    data: ptr.baseAddress, width: width, height: height,
-                    bitsPerComponent: 8, bytesPerRow: width * 4,
+                    data: ptr.baseAddress, width: w, height: h,
+                    bitsPerComponent: 8, bytesPerRow: w * 4,
                     space: CGColorSpaceCreateDeviceRGB(),
                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
                 ) else { return }
-                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
             }
         }
+        width = w
+        height = h
         bytes = buffer
     }
 
