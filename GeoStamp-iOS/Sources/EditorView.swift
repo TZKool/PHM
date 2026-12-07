@@ -273,12 +273,14 @@ struct WatermarkCanvas: View {
                     .resizable()
                     .scaledToFit()
             }
-            WatermarkOverlay(
-                template: vm.template,
-                style: vm.style,
-                snapshot: vm.watermarkData(),
-                imageSize: imageSize
-            )
+            if let template = vm.template, let style = vm.style,
+               let data = vm.watermarkData(), imageSize.width > 0,
+               fit.width > 0, fit.height > 0 {
+                WatermarkLayer(template: template, style: style, data: data)
+                    .frame(width: fit.width, height: fit.height)
+                    .position(x: fit.midX, y: fit.midY)
+                    .allowsHitTesting(false)
+            }
             if vm.selected, let template = vm.template, let style = vm.style, overlayScale > 0 {
                 let p = WatermarkRenderer.placement(
                     template: template, style: style,
@@ -334,58 +336,69 @@ struct WatermarkCanvas: View {
     }
 }
 
-/// 水印层：按预览图等尺寸渲染透明位图，叠在对齐的框上，实时跟随样式变化。
-struct WatermarkOverlay: View {
-    let template: Template?
-    let style: WatermarkStyle?
-    let snapshot: WatermarkData?
-    let imageSize: CGSize
+/// 水印层：直接用 UIView 在 draw(_:) 里同步绘制。
+///
+/// 之前用「后台渲染成 UIImage + .task(id:) 更新状态」的写法，容器环境里 task 可能不触发，
+/// 状态一直是 nil，画布上只剩一个空的选中框（缩略图却正常）。改成 UIView 同步绘制后，
+/// 是否显示只取决于 bounds 与数据，没有异步状态可丢。
+struct WatermarkLayer: UIViewRepresentable {
+    let template: Template
+    let style: WatermarkStyle
+    let data: WatermarkData
 
-    @State private var image: UIImage?
+    final class LayerView: UIView {
+        var template: Template?
+        var style: WatermarkStyle?
+        var data: WatermarkData?
+        private var lastLogged = ""
 
-    var body: some View {
-        Group {
-            if let image = image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-            }
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isOpaque = false
+            backgroundColor = .clear
+            isUserInteractionEnabled = false
+            contentMode = .redraw
         }
-        .task(id: renderKey) {
-            guard let template = template, let style = style, let data = snapshot,
-                  imageSize.width > 0 else {
-                image = nil
-                return
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) 未实现") }
+
+        override func draw(_ rect: CGRect) {
+            guard let ctx = UIGraphicsGetCurrentContext(),
+                  let template = template, let style = style, let data = data,
+                  bounds.width > 0, bounds.height > 0 else { return }
+            let key = "\(template.id)-\(Int(bounds.width))x\(Int(bounds.height))"
+            if lastLogged != key {
+                lastLogged = key
+                Diagnostics.log("overlay.draw", key)
             }
-            let size = imageSize
-            let tpl = template
-            let st = style
-            let d = data
-            let rendered = await Task.detached(priority: .userInitiated) {
-                WatermarkRenderer.renderWatermarkOnly(template: tpl, data: d, style: st, imageSize: size)
-            }.value
-            self.image = rendered
+            let placement = WatermarkRenderer.placement(
+                template: template, style: style,
+                imageWidth: bounds.width, imageHeight: bounds.height
+            )
+            WatermarkRenderer.draw(context: ctx, template: template, data: data, style: style, placement: placement)
         }
     }
 
-    private var renderKey: String {
-        let d = snapshot
-        var parts: [String] = []
-        parts.append(template?.id ?? "-")
-        parts.append(String(style?.scale ?? 0))
-        parts.append(String(style?.offsetX ?? 0))
-        parts.append(String(style?.offsetY ?? 0))
-        parts.append(String(style?.opacity ?? 0))
-        parts.append(String(style?.fontScale ?? 0))
-        parts.append(style?.coordFormat.rawValue ?? "-")
-        parts.append(String(style?.showSeconds ?? false))
-        parts.append(style?.title ?? "")
-        parts.append(style?.note ?? "")
-        parts.append(d?.report?.mergedAddress ?? "")
-        parts.append(d?.weather ?? "")
-        parts.append(d?.temperature ?? "")
-        parts.append(String(d?.meta.takenAtMs ?? 0))
-        return parts.joined(separator: "|")
+    func makeUIView(context: Context) -> LayerView {
+        LayerView(frame: .zero)
+    }
+
+    func updateUIView(_ view: LayerView, context: Context) {
+        view.template = template
+        view.style = style
+        view.data = data
+        view.setNeedsDisplay()
+        let key = "\(template.id)|\(Int(view.bounds.width))x\(Int(view.bounds.height))"
+        if context.coordinator.lastKey != key {
+            context.coordinator.lastKey = key
+            Diagnostics.log("overlay.update", key)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var lastKey = ""
     }
 }
 

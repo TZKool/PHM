@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -154,6 +155,41 @@ final class ImportPipelineTests: XCTestCase {
                 XCTFail("模板 \(t.id) 导出失败")
             }
         }
+    }
+
+    /// 画布上的水印层必须真的画出来（防止「只有选中框、没有水印」）。
+    @MainActor
+    func testCanvasLayerDrawsWatermark() throws {
+        let data = try Fixture.jpeg(width: 3024, height: 4032, lat: 31.2304, lng: 121.4737)
+        let vm = EditorViewModel()
+        vm.applyPhotoForTesting(data: data)
+        let preview = try XCTUnwrap(vm.preview)
+        let template = try XCTUnwrap(vm.template)
+        let style = try XCTUnwrap(vm.style)
+        let watermark = try XCTUnwrap(vm.watermarkData())
+
+        let size = CGSize(width: 390, height: 520)
+        let fit = WatermarkCanvas.aspectFitRect(preview.size, in: size)
+
+        func render(_ opacity: Float) -> UIImage {
+            var st = style
+            st.opacity = opacity
+            let view = WatermarkLayer.LayerView(frame: CGRect(origin: .zero, size: fit.size))
+            view.template = template
+            view.style = st
+            view.data = watermark
+            let fmt = UIGraphicsImageRendererFormat()
+            fmt.scale = 2
+            fmt.opaque = false
+            return UIGraphicsImageRenderer(size: fit.size, format: fmt).image { ctx in
+                view.layer.render(in: ctx.cgContext)
+            }
+        }
+
+        let shown = render(1)
+        let hidden = render(0)
+        let diff = PixelBuffer(shown).differingPixels(from: PixelBuffer(hidden))
+        XCTAssertGreaterThan(diff, 1500, "画布水印层没有绘制内容（差异仅 \(diff) 像素）")
     }
 
     func testTemplatesAllRender() throws {

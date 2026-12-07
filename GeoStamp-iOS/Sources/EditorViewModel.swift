@@ -293,3 +293,13 @@ enum PhotoSaver {
         }
     }
 }
+
+extension EditorViewModel {
+    /// 测试用：同步套用一张照片（只走本地解码与 EXIF，不触网）。
+    func applyPhotoForTesting(data: Data) {
+        guard let preview = ExifService.previewImage(from: data, maxSize: 1080) else { return }
+        self.preview = preview
+        self.meta = ExifService.readMeta(from: data)
+        rebuildThumbs()
+    }
+}
