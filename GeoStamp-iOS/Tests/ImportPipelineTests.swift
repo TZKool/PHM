@@ -246,6 +246,53 @@ final class ImportPipelineTests: XCTestCase {
         return try XCTUnwrap(value)
     }
 
+    /// 内容勾选与坐标系：未勾选的项必须输出空串（模板元素随之跳过），坐标系要真的换算。
+    func testContentSelectionAndCoordSystem() throws {
+        let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 39.9087, lng: 116.3975)
+        let meta = ExifService.readMeta(from: data)
+        var style = WatermarkStyle(templateId: "classic_bottom")
+
+        // 全勾选时经纬度、地址都能出内容
+        var wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+        XCTAssertFalse(wm.resolve("lat").isEmpty, "纬度应有值")
+        XCTAssertFalse(wm.resolve("lng").isEmpty, "经度应有值")
+
+        // 取消「地址」：地址字段一律为空
+        style.hiddenKeys = ["address"]
+        wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+        XCTAssertEqual(wm.resolve("address"), "", "未勾选地址时不应输出")
+        XCTAssertFalse(wm.resolve("date").isEmpty, "其它项不受影响")
+
+        // 取消「经度」：coords（经纬合体）也应隐藏
+        style.hiddenKeys = ["longitude"]
+        wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+        XCTAssertEqual(wm.resolve("lngValue"), "")
+        XCTAssertEqual(wm.resolve("coords"), "", "经纬度任一关闭时合体坐标应隐藏")
+        XCTAssertFalse(wm.resolve("latValue").isEmpty)
+
+        // 坐标系：WGS84 与 GCJ-02 / BD-09 的显示值必须不同
+        style.hiddenKeys = []
+        style.decimalDigits = 6
+        wm = WatermarkData(meta: meta, place: nil, report: nil, style: style)
+        let wgs = wm.resolve("coords")
+        style.coordSystem = .gcj02
+        let gcj = WatermarkData(meta: meta, place: nil, report: nil, style: style).resolve("coords")
+        style.coordSystem = .bd09
+        let bd = WatermarkData(meta: meta, place: nil, report: nil, style: style).resolve("coords")
+        XCTAssertNotEqual(wgs, gcj, "GCJ-02 应与 WGS84 不同")
+        XCTAssertNotEqual(gcj, bd, "BD-09 应与 GCJ-02 不同")
+        print("coords wgs=\(wgs) gcj=\(gcj) bd=\(bd)")
+
+        // 坐标系字段本身输出所选名称
+        XCTAssertEqual(WatermarkData(meta: meta, place: nil, report: nil, style: style).resolve("coordSys"), "BD-09")
+
+        // 小数位设置生效
+        style.coordSystem = .wgs84
+        style.decimalDigits = 3
+        let three = WatermarkData(meta: meta, place: nil, report: nil, style: style).resolve("lat")
+        XCTAssertTrue(three.contains("39.909"), "3 位小数：\(three)")
+    }
+
     func testTemplatesAllRender() throws {
         let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 22.5431, lng: 114.0579)
         let meta = ExifService.readMeta(from: data)

@@ -633,9 +633,163 @@ struct ContentPanel: View {
     let onNote: () -> Void
     var onPickProvider: () -> Void = {}
 
+    @State private var showContentList = true
+    @State private var showFormat = true
+    @State private var showManual = false
+
+    private var style: WatermarkStyle? { vm.style }
+
+    private var selectedCount: Int {
+        let hidden = style?.hiddenKeys ?? []
+        return ContentItem.all.filter { !hidden.contains($0.id) }.count
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                contentSection
+                coordSystemSection
+                formatSection
+                manualSection
+                geoStatus
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 18)
+        }
+    }
+
+    // MARK: 显示哪些信息
+
+    private var contentSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("显示哪些信息", trailing: "已选 \(selectedCount) 项", expanded: $showContentList)
+            if showContentList {
+                ForEach(ContentItem.all) { item in
+                    contentRow(item)
+                }
+                Button {
+                    let allShown = selectedCount == ContentItem.all.count
+                    vm.setAllContent(!allShown)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: selectedCount == ContentItem.all.count
+                              ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 16))
+                            .foregroundColor(selectedCount == ContentItem.all.count ? Color.gsAccent : Color.gsTextDim)
+                        Text(selectedCount == ContentItem.all.count ? "全不选" : "全选")
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.gsTextMain)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func contentRow(_ item: ContentItem) -> some View {
+        let checked = !(style?.hiddenKeys.contains(item.id) ?? false)
+        return Button {
+            vm.toggleContent(item.id)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 18))
+                    .foregroundColor(checked ? Color.gsAccent : Color.gsTextDim)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(Color.gsTextMain)
+                    Text(item.subtitle)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(Color.gsTextDim)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 坐标系
+
+    private var coordSystemSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("坐标系", trailing: style?.coordSystem.rawValue ?? "WGS84", expanded: .constant(true))
+            Picker("坐标系", selection: Binding(
+                get: { style?.coordSystem ?? .wgs84 },
+                set: { vm.setCoordSystem($0) }
+            )) {
+                ForEach(CoordSystem.allCases) { s in
+                    Text(s.rawValue).tag(s)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text((style?.coordSystem ?? .wgs84).note)
+                .font(.system(size: 10))
+                .foregroundColor(Color.gsTextDim)
+            Text("只改变水印上显示的数字；导出照片的 EXIF 仍写 WGS84，避免二次换算误差。")
+                .font(.system(size: 10))
+                .foregroundColor(Color.gsTextDim)
+        }
+    }
+
+    // MARK: 时间与格式
+
+    private var formatSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("时间与格式", trailing: nil, expanded: $showFormat)
+            if showFormat {
+                HStack(spacing: 8) {
+                    Text("坐标格式")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color.gsTextDim)
+                    Picker("坐标格式", selection: Binding(
+                        get: { style?.coordFormat ?? .decimal },
+                        set: { vm.setCoordFormat($0) }
+                    )) {
+                        Text("十进制度").tag(CoordFormat.decimal)
+                        Text("度分秒").tag(CoordFormat.dms)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Toggle("时间显示到秒", isOn: Binding(
+                    get: { style?.showSeconds ?? true },
+                    set: { vm.setShowSeconds($0) }
+                ))
+                .font(.system(size: 13))
+                .foregroundColor(Color.gsTextMain)
+                .tint(Color.gsAccent)
+                Stepper(value: Binding(
+                    get: { style?.decimalDigits ?? 6 },
+                    set: { vm.setDecimalDigits($0) }
+                ), in: 1...8) {
+                    HStack {
+                        Text("经纬度小数位")
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.gsTextMain)
+                        Spacer()
+                        Text("\(style?.decimalDigits ?? 6)")
+                            .font(.system(size: 13, design: .monospaced))
+                            .foregroundColor(Color.gsAccent)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: 手动补充 / 覆盖
+
+    private var manualSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("手动补充 / 覆盖", trailing: nil, expanded: $showManual)
+            if showManual {
                 fieldRow("标题", text: Binding(
                     get: { vm.style?.title ?? "" },
                     set: { vm.setTitle($0) }
@@ -653,6 +807,15 @@ struct ContentPanel: View {
                             .foregroundColor(Color.gsAccentBlue)
                     }
                     .buttonStyle(.borderless)
+                }
+                fieldRow("手动地址", text: Binding(
+                    get: { vm.style?.overrides["address"] ?? "" },
+                    set: { vm.setAddressOverride($0) }
+                ), placeholder: "如：河南省南阳市新野县庙前")
+                if !(vm.style?.overrides["address"] ?? "").isEmpty {
+                    Text("已覆盖自动解析地址，留空即恢复。")
+                        .font(.system(size: 10))
+                        .foregroundColor(Color.gsTextDim)
                 }
                 HStack(spacing: 8) {
                     fieldRow("天气", text: Binding(
@@ -674,33 +837,30 @@ struct ContentPanel: View {
                         Text("℃").font(.system(size: 12)).foregroundColor(Color.gsTextDim)
                     }
                 }
-                Picker("坐标格式", selection: Binding(
-                    get: { vm.style?.coordFormat ?? CoordFormat.decimal },
-                    set: { vm.setCoordFormat($0) }
-                )) {
-                    Text("十进制").tag(CoordFormat.decimal)
-                    Text("度分秒").tag(CoordFormat.dms)
-                }
-                .pickerStyle(.segmented)
-                Toggle("时间显示秒", isOn: Binding(
-                    get: { vm.style?.showSeconds ?? true },
-                    set: { vm.setShowSeconds($0) }
-                ))
-                .font(.system(size: 13))
-                .foregroundColor(Color.gsTextMain)
-                .tint(Color.gsAccent)
                 HStack(spacing: 8) {
                     actionButton("重新解析地址") {
                         Task { await vm.resolve(force: true) }
                     }
                     actionButton("手动输入坐标") { onManual() }
                 }
-                geoStatus
+                Button {
+                    vm.clearOverrides()
+                    onNote()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.counterclockwise")
+                        Text("清空手动设置")
+                    }
+                    .font(.system(size: 12))
+                    .foregroundColor(Color.gsAccentBlue)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
         }
     }
+
+    // MARK: 地址状态
 
     @ViewBuilder
     private var geoStatus: some View {
@@ -741,6 +901,31 @@ struct ContentPanel: View {
         .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
     }
 
+    // MARK: 小组件
+
+    private func sectionHeader(_ title: String, trailing: String?, expanded: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.18)) { expanded.wrappedValue.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(Color.gsTextDim)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Color.gsTextMain)
+                Spacer(minLength: 0)
+                if let trailing = trailing {
+                    Text(trailing)
+                        .font(.system(size: 11))
+                        .foregroundColor(Color.gsTextDim)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+    }
+
     private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -750,6 +935,7 @@ struct ContentPanel: View {
                 .padding(.vertical, 9)
                 .background(Color.gsSurface2, in: RoundedRectangle(cornerRadius: 10))
         }
+        .buttonStyle(.plain)
     }
 
     private func fieldRow(_ title: String, text: Binding<String>, placeholder: String) -> some View {
@@ -765,8 +951,6 @@ struct ContentPanel: View {
         }
     }
 }
-
-// MARK: - 设置
 
 struct SettingsSheet: View {
     @ObservedObject var vm: EditorViewModel

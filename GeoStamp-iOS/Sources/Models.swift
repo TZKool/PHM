@@ -215,6 +215,64 @@ struct Template: Codable {
     }
 }
 
+/// 水印上显示的坐标系。EXIF 原始值是 WGS84，国内地图服务用 GCJ-02 / BD-09；
+/// 这里只影响「显示出来的数字」，导出照片的 EXIF 仍回写 WGS84。
+enum CoordSystem: String, Codable, CaseIterable, Identifiable {
+    case wgs84 = "WGS84"
+    case gcj02 = "GCJ-02"
+    case bd09 = "BD-09"
+
+    var id: String { rawValue }
+
+    var note: String {
+        switch self {
+        case .wgs84: return "EXIF 原始值，国际通用、GPS 设备直出"
+        case .gcj02: return "高德 / 腾讯使用的国测局坐标（火星坐标）"
+        case .bd09: return "百度坐标，在 GCJ-02 上再偏移一次"
+        }
+    }
+}
+
+/// 水印里可选的内容项：勾选后模板里对应字段才会绘制。
+struct ContentItem: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let fields: [String]
+
+    static let all: [ContentItem] = [
+        ContentItem(id: "latitude", title: "纬度", subtitle: "EXIF GPSLatitude", fields: ["latValue", "lat"]),
+        ContentItem(id: "longitude", title: "经度", subtitle: "EXIF GPSLongitude", fields: ["lngValue", "lng"]),
+        ContentItem(id: "coordSys", title: "坐标系", subtitle: "WGS84 / GCJ-02 / BD-09", fields: ["coordSys"]),
+        ContentItem(id: "address", title: "地址", subtitle: "逆地理编码结果", fields: ["address", "addressShort", "addressLabel"]),
+        ContentItem(id: "time", title: "时间", subtitle: "按时间来源与格式生成", fields: ["time", "timeShort", "datetime"]),
+        ContentItem(id: "date", title: "日期", subtitle: "拍摄日期", fields: ["date", "dateCN", "dateDot"]),
+        ContentItem(id: "weekdayWeather", title: "星期与天气", subtitle: "星期 / 天气 / 温度", fields: ["weekday", "weekdayWeather", "weather"]),
+        ContentItem(id: "device", title: "设备型号", subtitle: "Make + Model", fields: ["device"]),
+        ContentItem(id: "brand", title: "品牌", subtitle: "Make", fields: ["brand"]),
+        ContentItem(id: "lens", title: "镜头", subtitle: "LensModel", fields: ["lens"]),
+        ContentItem(id: "aperture", title: "光圈", subtitle: "FNumber", fields: ["aperture"]),
+        ContentItem(id: "shutter", title: "快门", subtitle: "ExposureTime", fields: ["shutter"]),
+        ContentItem(id: "iso", title: "ISO", subtitle: "ISOSpeedRatings", fields: ["iso"]),
+        ContentItem(id: "focal", title: "焦距", subtitle: "FocalLength", fields: ["focal"]),
+        ContentItem(id: "altitude", title: "海拔", subtitle: "GPSAltitude", fields: ["altitude"]),
+        ContentItem(id: "gpsTime", title: "GPS 时间", subtitle: "GPS 时间戳", fields: ["gpsTime"]),
+        ContentItem(id: "size", title: "图片尺寸", subtitle: "图片宽高", fields: ["size"]),
+        ContentItem(id: "software", title: "软件", subtitle: "Software", fields: ["software"]),
+        ContentItem(id: "title", title: "标题", subtitle: "自定义标题", fields: ["title"]),
+        ContentItem(id: "note", title: "备注", subtitle: "自定义备注", fields: ["note"]),
+        ContentItem(id: "verify", title: "防伪码", subtitle: "一致性校验码", fields: ["verify"]),
+    ]
+
+    /// 字段 -> 内容项 key 的反查表，渲染时用来判断该字段是否被勾选。
+    static let fieldOwner: [String: String] = {
+        var m: [String: String] = [:]
+        for item in all { for f in item.fields { m[f] = item.id } }
+        m["coords"] = "latitude"
+        return m
+    }()
+}
+
 struct WatermarkStyle {
     var templateId: String
     var scale: Float = 1
@@ -223,6 +281,10 @@ struct WatermarkStyle {
     var opacity: Float = 1
     var fontScale: Float = 1
     var coordFormat: CoordFormat = .decimal
+    var coordSystem: CoordSystem = .wgs84
+    var decimalDigits: Int = 6
+    /// 未勾选的内容项 key 集合（默认全勾选，新增项自动可见）。
+    var hiddenKeys: Set<String> = []
     var showSeconds: Bool = true
     var note: String = ""
     var title: String = ""
@@ -237,8 +299,16 @@ struct PhotoMeta {
     var altitude: Double?
     var accuracyMeters: Float?
     var takenAtMs: Int64?
+    var gpsTimeMs: Int64?
     var model: String?
+    var brand: String?
     var lens: String?
+    /// 以下相机参数在 EXIF 里通常是可读字符串（如 "2.8"、"1/120"、"100"），不可解析时为空。
+    var aperture: String?
+    var shutter: String?
+    var iso: String?
+    var focal: String?
+    var software: String?
     var width: Int = 0
     var height: Int = 0
     var hasGps: Bool = false

@@ -134,6 +134,40 @@ final class EditorViewModel: ObservableObject {
     func setNote(_ v: String) { mutateStyle { $0.note = v } }
     func setTitle(_ v: String) { mutateStyle { $0.title = v } }
     func setCoordFormat(_ f: CoordFormat) { mutateStyle { $0.coordFormat = f } }
+    func setCoordSystem(_ s: CoordSystem) { mutateStyle { $0.coordSystem = s } }
+    func setDecimalDigits(_ n: Int) { mutateStyle { $0.decimalDigits = min(max(n, 1), 8) } }
+
+    /// 勾选/取消某个内容项：未勾选的项在模板里对应字段一律不输出。
+    func toggleContent(_ key: String) {
+        mutateStyle { s in
+            if s.hiddenKeys.contains(key) { s.hiddenKeys.remove(key) } else { s.hiddenKeys.insert(key) }
+        }
+    }
+
+    func setAllContent(_ on: Bool) {
+        mutateStyle { s in
+            s.hiddenKeys = on ? [] : Set(ContentItem.all.map(\.id))
+        }
+    }
+
+    func setAddressOverride(_ v: String) {
+        mutateStyle { s in
+            if v.trimmingCharacters(in: .whitespaces).isEmpty {
+                s.overrides.removeValue(forKey: "address")
+            } else {
+                s.overrides["address"] = v
+            }
+        }
+    }
+
+    /// 清空手动覆盖（地址 / 标题 / 备注 / 手动坐标），回到自动解析结果。
+    func clearOverrides() {
+        mutateStyle { s in
+            s.overrides.removeAll()
+            s.title = ""
+            s.note = ""
+        }
+    }
     func setShowSeconds(_ v: Bool) { mutateStyle { $0.showSeconds = v } }
     func setOpacity(_ v: Float) { mutateStyle { $0.opacity = min(max(v, 0.2), 1) } }
     func setFontScale(_ v: Float) { mutateStyle { $0.fontScale = min(max(v, 0.7), 1.6) } }

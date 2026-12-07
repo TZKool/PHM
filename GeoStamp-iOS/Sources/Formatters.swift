@@ -47,9 +47,9 @@ enum Formatters {
         return String(format: "%d°%02d'%04.1f\"%@", locale: posix, d, m, s, dir)
     }
 
-    static func coordPair(lat: Double, lng: Double, format: CoordFormat, withLabel: Bool = false) -> String {
-        let latS = format == .dms ? dms(lat, isLat: true) : decimal(lat) + "°N"
-        let lngS = format == .dms ? dms(lng, isLat: false) : decimal(lng) + "°E"
+    static func coordPair(lat: Double, lng: Double, format: CoordFormat, withLabel: Bool = false, digits: Int = 6) -> String {
+        let latS = format == .dms ? dms(lat, isLat: true) : decimal(lat, digits: digits) + (lat >= 0 ? "°N" : "°S")
+        let lngS = format == .dms ? dms(lng, isLat: false) : decimal(lng, digits: digits) + (lng >= 0 ? "°E" : "°W")
         return withLabel ? "纬度 \(latS)   经度 \(lngS)" : "\(latS)  \(lngS)"
     }
 

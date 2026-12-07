@@ -38,21 +38,63 @@ enum ExifService {
                     meta.accuracyMeters = (0...9999).contains(f) ? f : nil
                 }
             }
+            // GPS 时间：GPSDateStamp ("2024:09:11") + GPSTimeStamp ([h, m, s])，均为 UTC。
+            if let stamp = gps[kCGImagePropertyGPSDateStamp] as? String,
+               let timeArr = gps[kCGImagePropertyGPSTimeStamp] as? [NSNumber], timeArr.count >= 3 {
+                let parts = stamp.split(separator: ":").compactMap { Int($0) }
+                if parts.count == 3 {
+                    var comps = DateComponents()
+                    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
+                    comps.hour = timeArr[0].intValue
+                    comps.minute = timeArr[1].intValue
+                    comps.second = Int(timeArr[2].doubleValue)
+                    comps.timeZone = TimeZone(identifier: "UTC")
+                    if let d = Calendar(identifier: .gregorian).date(from: comps) {
+                        meta.gpsTimeMs = Int64(d.timeIntervalSince1970 * 1000)
+                    }
+                }
+            }
         }
 
         if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
             let raw = (exif[kCGImagePropertyExifDateTimeOriginal] as? String)
                 ?? (exif[kCGImagePropertyExifDateTimeDigitized] as? String)
             meta.takenAtMs = raw.flatMap { Formatters.parseExifTime($0) }
+
+            meta.aperture = numericText(exif[kCGImagePropertyExifFNumber])
+            meta.shutter = numericText(exif[kCGImagePropertyExifExposureTime])
+            if let iso = exif[kCGImagePropertyExifISOSpeedRatings] as? [NSNumber], let first = iso.first {
+                meta.iso = first.stringValue
+            } else {
+                meta.iso = numericText(exif[kCGImagePropertyExifISOSpeedRatings])
+            }
+            meta.focal = numericText(exif[kCGImagePropertyExifFocalLength])
         }
 
         if let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
             meta.model = (tiff[kCGImagePropertyTIFFModel] as? String)?.trimmingCharacters(in: .whitespaces)
+            meta.brand = (tiff[kCGImagePropertyTIFFMake] as? String)?.trimmingCharacters(in: .whitespaces)
+            meta.software = (tiff[kCGImagePropertyTIFFSoftware] as? String)?.trimmingCharacters(in: .whitespaces)
         }
         if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
             meta.lens = (exif[kCGImagePropertyExifLensModel] as? String)?.trimmingCharacters(in: .whitespaces)
         }
         return meta
+    }
+
+    /// EXIF 数值既可能是 NSNumber（2.8）也可能是分数串（"1/120"）。
+    private static func numericText(_ raw: Any?) -> String? {
+        if let n = raw as? NSNumber {
+            let d = n.doubleValue
+            guard d.isFinite, d > 0 else { return nil }
+            return d == d.rounded() ? String(Int(d)) : String(format: "%.1f", d)
+        }
+        let s = (raw as? String)?.trimmingCharacters(in: .whitespaces)
+        guard let s = s, !s.isEmpty else { return nil }
+        if let v = parseRational(s) {
+            return v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
+        }
+        return s
     }
 
     private static func parseRational(_ raw: String) -> Double? {
