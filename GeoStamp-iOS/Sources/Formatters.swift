@@ -33,7 +33,7 @@ enum Formatters {
     }
 
     static func decimal(_ v: Double, digits: Int = 6) -> String {
-        String(format: posix, "%.\(digits)f", v)
+        String(format: "%.\(digits)f", locale: posix, v)
     }
 
     /// 十进制度 -> 度分秒，例如 46°16'20.6"N
@@ -44,7 +44,7 @@ enum Formatters {
         let mFull = (absV - Double(d)) * 60
         let m = Int(mFull)
         let s = (mFull - Double(m)) * 60
-        return String(format: posix, "%d°%02d'%04.1f\"%@", d, m, s, dir)
+        return String(format: "%d°%02d'%04.1f\"%@", locale: posix, d, m, s, dir)
     }
 
     static func coordPair(lat: Double, lng: Double, format: CoordFormat, withLabel: Bool = false) -> String {
@@ -55,6 +55,6 @@ enum Formatters {
 
     static func distance(_ meters: Int?) -> String {
         guard let m = meters else { return "" }
-        return m < 1000 ? "\(m)m" : String(format: posix, "%.1fkm", Double(m) / 1000.0)
+        return m < 1000 ? "\(m)m" : String(format: "%.1fkm", locale: posix, Double(m) / 1000.0)
     }
 }

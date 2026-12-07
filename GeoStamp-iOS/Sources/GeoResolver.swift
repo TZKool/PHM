@@ -19,7 +19,7 @@ final class GeoResolver {
         if lat == 0 && lng == 0 {
             return GeoReport(precisionLabel: "照片没有 GPS 信息")
         }
-        let key = String(format: Locale(identifier: "en_US_POSIX"), "%.5f,%.5f", lat, lng)
+        let key = String(format: "%.5f,%.5f", locale: Locale(identifier: "en_US_POSIX"), lat, lng)
         if !force, let hit = cache[key] { return hit }
 
         let snapshot = settings.snapshot()

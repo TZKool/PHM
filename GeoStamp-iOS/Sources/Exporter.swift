@@ -26,8 +26,10 @@ enum Exporter {
             throw GeoError.message("JPEG 编码器创建失败")
         }
 
+        // ImageIO 未导出该常量的 Swift 符号，用运行时键名字符串等价替代
+        let lossyQualityKey = "kCGImageDestinationLossyQuality" as CFString
         var props: [CFString: Any] = [
-            kCGImageDestinationLossyQuality: 0.95,
+            lossyQualityKey: 0.95,
         ]
         var tiff: [CFString: Any] = [kCGImagePropertyTIFFOrientation: 1]
         if let model = meta.model { tiff[kCGImagePropertyTIFFModel] = model }

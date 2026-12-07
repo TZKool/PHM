@@ -47,6 +47,7 @@ final class TemplateRepository {
 
     /// 极端情况下 bundle 丢失的兜底，保证编辑页不至于空白。
     private func fallback() -> [Template] {
+        return [
         Template(
             id: "fallback", name: "基础经纬", category: "经纬地址",
             anchor: .bottomLeft,
@@ -60,5 +61,6 @@ final class TemplateRepository {
                 Element(type: "text", field: "coords", x: 0, y: 250, size: 26, mono: true),
             ]
         )
+        ]
     }
 }

@@ -210,7 +210,7 @@ enum WatermarkRenderer {
         var textSize = cgf(element.size) * scale * cgf(style.fontScale)
         let boxX = cgf(element.x) * scale
         let boxTop = cgf(element.y) * scale
-        let maxWidth = max(cgf(element.w ?? (contentWidth / scale - element.x)) * scale, 40)
+        let maxWidth = max(cgf(element.w ?? (contentWidth / scale - cg(element.x))) * scale, 40)
 
         var font = makeFont(element: element, size: textSize)
         var lines = wrap(value, font: font, maxWidth: maxWidth, maxLines: element.maxLines)

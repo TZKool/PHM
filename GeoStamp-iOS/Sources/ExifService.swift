@@ -31,6 +31,13 @@ enum ExifService {
                 let altRef = (gps[kCGImagePropertyGPSAltitudeRef] as? NSNumber)?.intValue ?? 0
                 meta.altitude = altRef == 1 ? -alt : alt
             }
+            if let errRaw = gps[kCGImagePropertyGPSHPositioningError] {
+                let err = errRaw as? String ?? (errRaw as? NSNumber)?.stringValue
+                if let err = err, let v = parseRational(err) {
+                    let f = Float(v)
+                    meta.accuracyMeters = (0...9999).contains(f) ? f : nil
+                }
+            }
         }
 
         if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
@@ -41,12 +48,9 @@ enum ExifService {
 
         if let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
             meta.model = (tiff[kCGImagePropertyTIFFModel] as? String)?.trimmingCharacters(in: .whitespaces)
-            meta.lens = (tiff[kCGImagePropertyTIFFLensModel] as? String)?.trimmingCharacters(in: .whitespaces)
         }
-
-        if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any],
-           let err = exif["GPSHPositioningError"] as? String {
-            meta.accuracyMeters = parseRational(err).map { Float($0) }.flatMap { (0...9999).contains($0) ? $0 : nil }
+        if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+            meta.lens = (exif[kCGImagePropertyExifLensModel] as? String)?.trimmingCharacters(in: .whitespaces)
         }
         return meta
     }

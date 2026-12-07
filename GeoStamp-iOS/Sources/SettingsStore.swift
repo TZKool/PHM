@@ -21,7 +21,7 @@ final class SettingsStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        keys = defaults.stringDictionary(forKey: keysKey) ?? [:]
+        keys = (defaults.dictionary(forKey: keysKey) as? [String: String]) ?? [:]
         let stored = defaults.stringArray(forKey: enabledKey)
         enabled = (stored?.isEmpty == false) ? stored! : Providers.all.map { $0.id }
         lastTemplateId = defaults.string(forKey: lastTemplateKey)
