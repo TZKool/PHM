@@ -12,8 +12,10 @@ final class ImportPipelineTests: XCTestCase {
 
         let meta = ExifService.readMeta(from: data)
         XCTAssertTrue(meta.hasGps, "GPS 未解析出来")
-        XCTAssertEqual(meta.latitude, 39.9087, accuracy: 0.0001)
-        XCTAssertEqual(meta.longitude, 116.3975, accuracy: 0.0001)
+        let lat = try XCTUnwrap(meta.latitude)
+        let lng = try XCTUnwrap(meta.longitude)
+        XCTAssertEqual(lat, 39.9087, accuracy: 0.0001)
+        XCTAssertEqual(lng, 116.3975, accuracy: 0.0001)
 
         let preview = try XCTUnwrap(ExifService.previewImage(from: data, maxSize: 1080), "预览解码失败")
         let longSide = max(preview.size.width, preview.size.height)
