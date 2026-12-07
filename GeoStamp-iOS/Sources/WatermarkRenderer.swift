@@ -177,7 +177,7 @@ enum WatermarkRenderer {
         if label.isEmpty { return }
         let textSize = cgf(element.size) * scale * cgf(style.fontScale)
         let font = makeFont(element: element, size: textSize)
-        let attrs = textAttributes(element: element, font: font, color: parseColor(element.color), templateShadow: false, textSize: textSize)
+        let attrs = textAttributes(element: element, font: font, color: uiColor(element.color), templateShadow: false, textSize: textSize)
         let textWidth = (label as NSString).size(withAttributes: attrs).width
         let padX = cgf(element.paddingX) * scale
         let padY = cgf(element.paddingY) * scale
@@ -191,7 +191,7 @@ enum WatermarkRenderer {
             fillRoundRect(context, rect: rect, radius: radius)
         }
         var drawAttrs = attrs
-        drawAttrs[.foregroundColor] = parseColor(element.color)
+        drawAttrs[.foregroundColor] = uiColor(element.color)
         (label as NSString).draw(at: CGPoint(x: rect.minX + padX, y: rect.minY + padY), withAttributes: drawAttrs)
     }
 
@@ -229,7 +229,7 @@ enum WatermarkRenderer {
         let shadow = template.shadow
         let lineHeight = textSize * 1.22
         for (index, line) in lines.enumerated() {
-            let attrs = textAttributes(element: element, font: font, color: parseColor(element.color), templateShadow: shadow, textSize: textSize)
+            let attrs = textAttributes(element: element, font: font, color: uiColor(element.color), templateShadow: shadow, textSize: textSize)
             let lineWidth = (line as NSString).size(withAttributes: attrs).width
             let x: CGFloat
             switch element.align {
@@ -251,7 +251,7 @@ enum WatermarkRenderer {
         return UIFont.systemFont(ofSize: size, weight: weight)
     }
 
-    private static func textAttributes(element: Element, font: UIFont, color: CGColor, templateShadow: Bool, textSize: CGFloat) -> [NSAttributedString.Key: Any] {
+    private static func textAttributes(element: Element, font: UIFont, color: UIColor, templateShadow: Bool, textSize: CGFloat) -> [NSAttributedString.Key: Any] {
         var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if element.letterSpacing != 0 {
             attrs[.kern] = cgf(element.letterSpacing)
@@ -310,6 +310,12 @@ enum WatermarkRenderer {
             let placement = placement(template: template, style: style, imageWidth: imageSize.width, imageHeight: imageSize.height)
             draw(context: ctx.cgContext, template: template, data: data, style: style, placement: placement)
         }
+    }
+
+    /// 文字属性必须用 UIColor：UIKit 文本绘制会向颜色对象发消息，
+    /// 直接塞 CGColor（CF 类型）会抛 `-[__NSCFType set]: unrecognized selector` 崩溃。
+    static func uiColor(_ raw: String) -> UIColor {
+        UIColor(cgColor: parseColor(raw))
     }
 
     static func parseColor(_ raw: String) -> CGColor {
