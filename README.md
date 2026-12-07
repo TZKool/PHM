@@ -107,7 +107,7 @@ iOS 工程在 `GeoStamp-iOS/`：SwiftUI 实现，与安卓端共用同一套水�
 
 Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
 
-1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译 + 模拟器跑导入链路测试，产物见 [Releases · v1.1.4](https://github.com/TZKool/PHM/releases/tag/v1.1.8)）；
+1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译 + 模拟器跑导入链路测试，产物见 [Releases · v1.1.8](https://github.com/TZKool/PHM/releases/tag/v1.1.8)）；
 2. Windows 上用 [Sideloadly](https://sideloadly.io) 拖入 IPA + 填 Apple ID → 自动签名安装到 iPhone；
 3. 手机「设置 → 通用 → VPN 与设备管理」里信任你的 Apple ID；
 4. 免费自签 7 天有效，可用 AltStore 自动续签，详见 `docs/iOS自签指南.md`。
@@ -125,7 +125,7 @@ Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
   "category": "经纬地址",
   "anchor": "BOTTOM_LEFT",
   "design": { "w": 820, "h": 340 },
-  "widthRatio": 0.9,
+  "widthRatio": 0.66,
   "margin": 0.03,
   "bg": { "fill": "#0B1220B3", "radius": 18, "padding": 26, "stroke": "#FFFFFF33" },
   "elements": [
@@ -137,14 +137,26 @@ Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
 
 - 元素类型：`text` / `badge` / `line` / `rect`；
 - 字段：`timeShort`、`date`、`weekdayWeather`、`address`、`latValue`、`lngValue`、`coords`、`datetime`、`title`、`note`、`verify` 等；
-- 坐标基于 `design.w` 逻辑画布，预览与导出等比一致。
+- 坐标基于 `design.w` 逻辑画布，预览与导出等比一致；
+- `anchor` 统一 `BOTTOM_LEFT`（左下角），`widthRatio` 建议 0.46~0.72，避免遮挡画面主体。
 
-## 为什么地址会更准
+## 地址解析：你自己选，不做智能判断
 
-1. EXIF 的 GPS 是 WGS84，先转 GCJ-02 / BD-09，避免 300~700m 偏移；
-2. 同时请求高德 / 腾讯 / 百度 / 天地图 / OSM（4.5s 超时），按门牌 > POI > 街道 > 乡镇 > 区县评分择优；
-3. POI 距离与门牌号参与评分，缺失字段由其它源补齐；
-4. 结果按坐标缓存，界面标注精度与来源，失败时给出明确原因，不静默降级。
+1. EXIF 的 GPS 是 WGS84，先转 GCJ-02 / BD-09（百度直接传 `wgs84ll`），避免 300~700m 偏移；
+2. **只调用你在设置里选中的那一家**：不再多源并发、不评分融合、不自动回退；
+3. 编辑页「内容 → 解析服务」有「更换」按钮，不离开编辑页即可切换，切换后立即重解析；
+4. 需要 Key 而没填时，明确提示「缺少地图 Key」，绝不偷偷换别家；
+5. 结果按坐标（5 位小数）缓存，界面标注精度与来源（例：`精确到 POI/楼栋 · 腾讯位置服务 · 722m`）。
+
+## 更新记录
+
+| 版本 | 平台 | 内容 |
+| --- | --- | --- |
+| v1.1.8 | iOS | 水印统一左下角并收小；解析服务手动单选（编辑页可一键更换）；补齐 App 图标（1024 + asset catalog，CI 硬校验） |
+| v1.0.2 | Android | 与 iOS 对齐：模板左下角收小、逆地理单选 |
+| v1.1.5 | iOS | 画布水印层改 UIView 同步绘制，修复「只有选中框没水印」 |
+| v1.1.2 | iOS | 修复导入照片闪退（文字属性传 CGColor 导致 `__NSCFType set` 崩溃） |
+| v1.1.1 | iOS | 修复启动闪退（补 `UIApplicationSceneManifest`） |
 
 ## 已知边界
 
