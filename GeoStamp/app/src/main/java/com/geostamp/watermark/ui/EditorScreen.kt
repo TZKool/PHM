@@ -38,7 +38,9 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +73,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.geostamp.watermark.geo.Providers
 import com.geostamp.watermark.model.CoordFormat
+import com.geostamp.watermark.model.CoordSystem
+import com.geostamp.watermark.model.ContentItems
 import com.geostamp.watermark.model.GeoState
 import com.geostamp.watermark.model.Template
 import com.geostamp.watermark.render.PhotoWatermarkCanvas
@@ -595,6 +599,62 @@ private fun ContentPanel(
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
             )
         }
+        Spacer(Modifier.height(10.dp))
+        Text("坐标系", color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CoordSystem.entries.forEach { sys ->
+                FilterChip(
+                    selected = style.coordSystem == sys,
+                    onClick = { onStyle { s -> s.copy(coordSystem = sys) } },
+                    label = { Text(sys.label, fontSize = 11.sp) },
+                )
+            }
+        }
+        Text(style.coordSystem.note, color = TextDim, fontSize = 10.sp)
+        Text("只改变水印显示值，导出 EXIF 仍写 WGS84。", color = TextDim, fontSize = 10.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("显示哪些信息", color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text("已选 ${ContentItems.all.count { it.id !in style.hiddenKeys }} 项", color = TextDim, fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        ContentItems.all.forEach { item ->
+            val checked = item.id !in style.hiddenKeys
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onStyle { s ->
+                            s.copy(hiddenKeys = if (item.id in s.hiddenKeys) s.hiddenKeys - item.id else s.hiddenKeys + item.id)
+                        }
+                    }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.size(20.dp))
+                Column(Modifier.padding(start = 6.dp)) {
+                    Text(item.title, color = TextMain, fontSize = 12.sp)
+                    Text(item.subtitle, color = TextDim, fontSize = 9.sp)
+                }
+            }
+        }
+        TextButton(
+            onClick = {
+                val allOn = ContentItems.all.all { it.id !in style.hiddenKeys }
+                onStyle { s ->
+                    s.copy(hiddenKeys = if (allOn) ContentItems.all.map { it.id }.toSet() else emptySet())
+                }
+            },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+        ) {
+            Text(
+                if (ContentItems.all.all { it.id !in style.hiddenKeys }) "全不选" else "全选",
+                color = AccentBlue, fontSize = 11.sp,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(

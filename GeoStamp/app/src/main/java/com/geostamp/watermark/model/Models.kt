@@ -65,6 +65,47 @@ data class Template(
 
 enum class CoordFormat { DECIMAL, DMS }
 
+/** 水印上显示的坐标系。只影响显示的数字，导出 EXIF 仍写 WGS84。 */
+enum class CoordSystem(val label: String, val note: String) {
+    WGS84("WGS84", "EXIF 原始值，国际通用、GPS 设备直出"),
+    GCJ02("GCJ-02", "高德 / 腾讯使用的国测局坐标（火星坐标）"),
+    BD09("BD-09", "百度坐标，在 GCJ-02 上再偏移一次"),
+}
+
+/** 水印里可选的内容项：勾选后模板里对应字段才会绘制。 */
+data class ContentItem(val id: String, val title: String, val subtitle: String, val fields: List<String>)
+
+object ContentItems {
+    val all: List<ContentItem> = listOf(
+        ContentItem("latitude", "纬度", "EXIF GPSLatitude", listOf("latValue", "lat")),
+        ContentItem("longitude", "经度", "EXIF GPSLongitude", listOf("lngValue", "lng")),
+        ContentItem("coordSys", "坐标系", "WGS84 / GCJ-02 / BD-09", listOf("coordSys")),
+        ContentItem("address", "地址", "逆地理编码结果", listOf("address", "addressShort", "addressLabel")),
+        ContentItem("time", "时间", "按时间来源与格式生成", listOf("time", "timeShort", "datetime")),
+        ContentItem("date", "日期", "拍摄日期", listOf("date", "dateCN", "dateDot")),
+        ContentItem("weekdayWeather", "星期与天气", "星期 / 天气 / 温度", listOf("weekday", "weekdayWeather", "weather")),
+        ContentItem("device", "设备型号", "Make + Model", listOf("device")),
+        ContentItem("brand", "品牌", "Make", listOf("brand")),
+        ContentItem("lens", "镜头", "LensModel", listOf("lens")),
+        ContentItem("aperture", "光圈", "FNumber", listOf("aperture")),
+        ContentItem("shutter", "快门", "ExposureTime", listOf("shutter")),
+        ContentItem("iso", "ISO", "ISOSpeedRatings", listOf("iso")),
+        ContentItem("focal", "焦距", "FocalLength", listOf("focal")),
+        ContentItem("altitude", "海拔", "GPSAltitude", listOf("altitude")),
+        ContentItem("gpsTime", "GPS 时间", "GPS 时间戳", listOf("gpsTime")),
+        ContentItem("size", "图片尺寸", "图片宽高", listOf("size")),
+        ContentItem("software", "软件", "Software", listOf("software")),
+        ContentItem("title", "标题", "自定义标题", listOf("title")),
+        ContentItem("note", "备注", "自定义备注", listOf("note")),
+        ContentItem("verify", "防伪码", "一致性校验码", listOf("verify")),
+    )
+
+    /** 字段 -> 内容项 id 的反查表。 */
+    val fieldOwner: Map<String, String> = all
+        .flatMap { item -> item.fields.map { it to item.id } }
+        .toMap() + ("coords" to "latitude")
+}
+
 data class WatermarkStyle(
     val templateId: String,
     val scale: Float = 1f,
@@ -73,6 +114,10 @@ data class WatermarkStyle(
     val opacity: Float = 1f,
     val fontScale: Float = 1f,
     val coordFormat: CoordFormat = CoordFormat.DECIMAL,
+    val coordSystem: CoordSystem = CoordSystem.WGS84,
+    val decimalDigits: Int = 6,
+    /** 未勾选的内容项 id（默认全勾选）。 */
+    val hiddenKeys: Set<String> = emptySet(),
     val showSeconds: Boolean = true,
     val note: String = "",
     val title: String = "",
@@ -86,8 +131,15 @@ data class PhotoMeta(
     val altitude: Double? = null,
     val accuracyMeters: Float? = null,
     val takenAt: Long? = null,
+    val gpsTime: Long? = null,
     val model: String? = null,
+    val brand: String? = null,
     val lens: String? = null,
+    val aperture: String? = null,
+    val shutter: String? = null,
+    val iso: String? = null,
+    val focal: String? = null,
+    val software: String? = null,
     val width: Int = 0,
     val height: Int = 0,
     val hasGps: Boolean = false,

@@ -33,9 +33,14 @@ object Formatters {
         return String.format(Locale.US, "%d°%02d'%04.1f\"%s", d, m, s, dir)
     }
 
-    fun coordPair(lat: Double, lng: Double, format: CoordFormat, withLabel: Boolean = false): String {
-        val latS = if (format == CoordFormat.DMS) dms(lat, true) else decimal(lat) + "°N"
-        val lngS = if (format == CoordFormat.DMS) dms(lng, false) else decimal(lng) + "°E"
+    fun coordPair(
+        lat: Double, lng: Double, format: CoordFormat,
+        withLabel: Boolean = false, digits: Int = 6,
+    ): String {
+        val latS = if (format == CoordFormat.DMS) dms(lat, true)
+        else decimal(lat, digits) + if (lat >= 0) "°N" else "°S"
+        val lngS = if (format == CoordFormat.DMS) dms(lng, false)
+        else decimal(lng, digits) + if (lng >= 0) "°E" else "°W"
         return if (withLabel) "纬度 $latS   经度 $lngS" else "$latS  $lngS"
     }
 

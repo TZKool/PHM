@@ -13,6 +13,7 @@ import com.geostamp.watermark.export.Exporter
 import com.geostamp.watermark.geo.GeoResolver
 import com.geostamp.watermark.geo.defaultHttpClient
 import com.geostamp.watermark.model.CoordFormat
+import com.geostamp.watermark.model.CoordSystem
 import com.geostamp.watermark.model.GeoReport
 import com.geostamp.watermark.model.GeoState
 import com.geostamp.watermark.model.PhotoMeta
@@ -147,6 +148,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setNote(value: String) = updateStyle { it.copy(note = value) }
     fun setTitle(value: String) = updateStyle { it.copy(title = value) }
     fun setCoordFormat(format: CoordFormat) = updateStyle { it.copy(coordFormat = format) }
+    fun setCoordSystem(system: CoordSystem) = updateStyle { it.copy(coordSystem = system) }
+    fun setDecimalDigits(n: Int) = updateStyle { it.copy(decimalDigits = n.coerceIn(1, 8)) }
+
     fun setShowSeconds(value: Boolean) = updateStyle { it.copy(showSeconds = value) }
     fun setOpacity(value: Float) = updateStyle { it.copy(opacity = value.coerceIn(0.2f, 1f)) }
     fun setFontScale(value: Float) = updateStyle { it.copy(fontScale = value.coerceIn(0.7f, 1.6f)) }

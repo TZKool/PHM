@@ -1,5 +1,6 @@
 package com.geostamp.watermark.model
 
+import com.geostamp.watermark.geo.Coordinate
 import com.geostamp.watermark.util.Formatters
 import java.security.MessageDigest
 
@@ -28,24 +29,53 @@ class WatermarkData(
         buildString { digest.take(6).forEach { append(alphabet[(it.toInt() and 0xFF) % alphabet.length]) } }
     }
 
-    private fun latText(): String = when (style.coordFormat) {
-        CoordFormat.DMS -> Formatters.dms(meta.lat, true)
-        CoordFormat.DECIMAL -> Formatters.decimal(meta.lat) + "°N"
+    /** 按当前坐标系换算后的显示经纬度，只影响显示，不影响地址解析与 EXIF 回写。 */
+    private val displayCoords: Pair<Double, Double>
+        get() = when (style.coordSystem) {
+            CoordSystem.WGS84 -> meta.lat to meta.lng
+            CoordSystem.GCJ02 -> Coordinate.wgs84ToGcj02(meta.lat, meta.lng)
+            CoordSystem.BD09 -> {
+                val g = Coordinate.wgs84ToGcj02(meta.lat, meta.lng)
+                Coordinate.gcj02ToBd09(g.first, g.second)
+            }
+        }
+
+    /** 字段是否被内容勾选；模板里没有归属项的字段始终可见。 */
+    fun isVisible(field: String): Boolean {
+        val key = ContentItems.fieldOwner[field] ?: return true
+        if (field == "coords") {
+            return "latitude" !in style.hiddenKeys && "longitude" !in style.hiddenKeys
+        }
+        return key !in style.hiddenKeys
     }
 
-    private fun lngText(): String = when (style.coordFormat) {
-        CoordFormat.DMS -> Formatters.dms(meta.lng, false)
-        CoordFormat.DECIMAL -> Formatters.decimal(meta.lng) + "°E"
+    private fun latText(): String {
+        val v = displayCoords.first
+        return when (style.coordFormat) {
+            CoordFormat.DMS -> Formatters.dms(v, true)
+            CoordFormat.DECIMAL -> Formatters.decimal(v, style.decimalDigits) + if (v >= 0) "°N" else "°S"
+        }
+    }
+
+    private fun lngText(): String {
+        val v = displayCoords.second
+        return when (style.coordFormat) {
+            CoordFormat.DMS -> Formatters.dms(v, false)
+            CoordFormat.DECIMAL -> Formatters.decimal(v, style.decimalDigits) + if (v >= 0) "°E" else "°W"
+        }
     }
 
     private val addressText: String
-        get() = report?.mergedAddress?.takeIf { it.isNotBlank() }
+        get() = style.overrides["address"]?.takeIf { it.isNotBlank() }
+            ?: report?.mergedAddress?.takeIf { it.isNotBlank() }
             ?: place?.address?.takeIf { it.isNotBlank() }
             ?: place?.poi
             ?: ""
 
     fun resolve(field: String?): String {
         if (field.isNullOrBlank()) return ""
+        // 未勾选的内容项一律不输出，模板对应元素会因空串被跳过。
+        if (!isVisible(field)) return ""
         style.overrides[field]?.let { return it }
         return when (field) {
             "time" -> Formatters.fmt(if (style.showSeconds) "HH:mm:ss" else "HH:mm", takenAt)
@@ -69,10 +99,23 @@ class WatermarkData(
             "lngValue" -> "经度  ${lngText()}"
             "lat" -> latText()
             "lng" -> lngText()
-            "coords" -> Formatters.coordPair(meta.lat, meta.lng, style.coordFormat, withLabel = true)
+            "coords" -> {
+                val d = displayCoords
+                val base = Formatters.coordPair(d.first, d.second, style.coordFormat, withLabel = true, digits = style.decimalDigits)
+                if (isVisible("coordSys")) "$base  ·  ${style.coordSystem.label}" else base
+            }
+            "coordSys" -> style.coordSystem.label
+            "brand" -> meta.brand ?: ""
+            "aperture" -> meta.aperture?.takeIf { it.isNotBlank() }?.let { "光圈 f/$it" } ?: ""
+            "shutter" -> meta.shutter?.takeIf { it.isNotBlank() }?.let { "快门 $it" } ?: ""
+            "iso" -> meta.iso?.takeIf { it.isNotBlank() }?.let { "ISO $it" } ?: ""
+            "focal" -> meta.focal?.takeIf { it.isNotBlank() }?.let { "焦距 ${it}mm" } ?: ""
+            "gpsTime" -> meta.gpsTime?.let { "GPS ${Formatters.fmt("yyyy-MM-dd HH:mm:ss", it)}" } ?: ""
+            "size" -> if (meta.width > 0 && meta.height > 0) "${meta.width}×${meta.height}" else ""
+            "software" -> meta.software ?: ""
             "altitude" -> meta.altitude?.let { "海拔 ${Formatters.decimal(it, 1)}m" } ?: ""
             "accuracy" -> meta.accuracyMeters?.let { "定位精度 ±${it.toInt()}m" } ?: ""
-            "device" -> meta.model ?: ""
+            "device" -> listOfNotNull(meta.brand, meta.model).filter { it.isNotBlank() }.joinToString(" ")
             "datetime" -> Formatters.fmt("yyyy-MM-dd HH:mm:ss", takenAt)
             "verify" -> "防伪码 $verifyCode"
             "title" -> style.title.ifBlank { "现场记录" }
