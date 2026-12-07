@@ -16,6 +16,7 @@
 | `GeoStamp-Android-Source.zip` | 上述 Android 工程源码（含测试与 Gradle wrapper，不含签名密钥） |
 | `GeoStamp-iOS/` | iOS 版 SwiftUI 工程（与安卓共用模板 JSON，xcodegen 生成工程） |
 | `docs/iOS自签指南.md` | iOS 自签安装指南（Sideloadly / AltStore / Xcode 三条路线） |
+| `GeoStamp-iOS/Tests/` | 导入链路回归测试（大图降采样、导出 EXIF 回写、8 套模板渲染） |
 | `.github/workflows/build-ios.yml` | macOS 云端编译未签名 IPA 的流水线（Actions 页手动触发） |
 
 参考素材 `Nipic_*.psd` 与 `yuandaojingweixiangji_39.apk` 保留在根目录。
@@ -106,7 +107,7 @@ iOS 工程在 `GeoStamp-iOS/`：SwiftUI 实现，与安卓端共用同一套水�
 
 Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
 
-1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译，本仓库已验证通过，产物见 [Releases · v1.1.0](https://github.com/TZKool/PHM/releases/tag/v1.1.0)）；
+1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译 + 模拟器跑导入链路测试，产物见 [Releases · v1.1.2](https://github.com/TZKool/PHM/releases/tag/v1.1.2)）；
 2. Windows 上用 [Sideloadly](https://sideloadly.io) 拖入 IPA + 填 Apple ID → 自动签名安装到 iPhone；
 3. 手机「设置 → 通用 → VPN 与设备管理」里信任你的 Apple ID；
 4. 免费自签 7 天有效，可用 AltStore 自动续签，详见 `docs/iOS自签指南.md`。
