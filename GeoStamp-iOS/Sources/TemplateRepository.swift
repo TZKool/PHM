@@ -13,12 +13,15 @@ final class TemplateRepository {
     func load() -> [Template] {
         if let cached = cached { return cached }
         var parsed: [Template] = []
-        if let urls = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "templates") {
-            for url in urls {
-                if let data = try? Data(contentsOf: url),
-                   let t = try? JSONDecoder().decode(Template.self, from: data) {
-                    parsed.append(t)
-                }
+        // 文件夹引用时在 templates/ 子目录，平铺时在 bundle 根目录，两处都找
+        var urls = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "templates") ?? []
+        if urls.isEmpty {
+            urls = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: nil) ?? []
+        }
+        for url in urls {
+            if let data = try? Data(contentsOf: url),
+               let t = try? JSONDecoder().decode(Template.self, from: data) {
+                parsed.append(t)
             }
         }
         if parsed.isEmpty {
