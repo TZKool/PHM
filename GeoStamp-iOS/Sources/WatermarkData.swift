@@ -67,7 +67,8 @@ struct WatermarkData {
     }
 
     /// 字段是否被内容勾选。模板里没归属项的字段（label 等）始终可见。
-    func isVisible(_ field: String) -> Bool {
+    func isVisible(_ field: String?) -> Bool {
+        guard let field = field, !field.isEmpty else { return true }
         guard let key = ContentItem.fieldOwner[field] else { return true }
         if field == "coords" {
             return !style.hiddenKeys.contains("latitude") && !style.hiddenKeys.contains("longitude")
