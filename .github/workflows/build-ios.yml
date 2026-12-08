@@ -32,7 +32,10 @@ jobs:
           echo "test device=$DEV"
           if ! xcodebuild             -project GeoStamp.xcodeproj             -scheme GeoStamp             -configuration Debug             -destination "id=$DEV"             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO             test > build.log 2>&1; then
             echo "==== 编译/测试错误 ===="
-            grep -n "error:" build.log | head -30
+            grep -n "error:" build.log | head -10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            grep -n "error:" build.log | head -20
             echo "==== 尾部 ===="
             tail -40 build.log
             exit 1
