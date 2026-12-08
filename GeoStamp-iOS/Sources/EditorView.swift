@@ -727,14 +727,14 @@ struct ContentPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionHeader("自定义行", trailing: "\(vm.style?.customLines.count ?? 0) 行", expanded: $showCustomLines)
             if showCustomLines {
-                ForEach(Array((vm.style?.customLines ?? []).enumerated()), id: \.offset) { index, line in
+                ForEach(Array((vm.style?.customLines ?? []).enumerated()), id: \.offset) { pair in
                     HStack(spacing: 8) {
-                        Text(line)
+                        Text(pair.element)
                             .font(.system(size: 13))
                             .foregroundColor(Color.gsTextMain)
                         Spacer(minLength: 0)
                         Button {
-                            vm.removeCustomLine(at: index)
+                            vm.removeCustomLine(at: pair.offset)
                         } label: {
                             Image(systemName: "minus.circle.fill")
                                 .font(.system(size: 15))

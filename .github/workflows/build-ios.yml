@@ -30,7 +30,14 @@ jobs:
           set -o pipefail
           DEV=$(xcrun simctl list devices available | grep -m1 -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1)
           echo "test device=$DEV"
-          xcodebuild             -project GeoStamp.xcodeproj             -scheme GeoStamp             -configuration Debug             -destination "id=$DEV"             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO             test 2>&1 | tail -100
+          if ! xcodebuild             -project GeoStamp.xcodeproj             -scheme GeoStamp             -configuration Debug             -destination "id=$DEV"             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO             test > build.log 2>&1; then
+            echo "==== 编译/测试错误 ===="
+            grep -n "error:" build.log | head -30
+            echo "==== 尾部 ===="
+            tail -40 build.log
+            exit 1
+          fi
+          grep -n "Test Case.*passed" build.log | tail -12
 
       - name: Build unsigned IPA (device, release)
         working-directory: GeoStamp-iOS
