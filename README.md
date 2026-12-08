@@ -107,7 +107,7 @@ iOS 工程在 `GeoStamp-iOS/`：SwiftUI 实现，与安卓端共用同一套水�
 
 Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
 
-1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译 + 模拟器跑导入链路测试，产物见 [Releases · v1.1.8](https://github.com/TZKool/PHM/releases/tag/v1.1.9)）；
+1. GitHub Actions 的 **Build iOS IPA** 一键出**未签名 IPA**（macOS 云主机编译 + 模拟器跑导入链路测试，产物见 [Releases · v1.1.8](https://github.com/TZKool/PHM/releases/tag/v1.2.1)）；
 2. Windows 上用 [Sideloadly](https://sideloadly.io) 拖入 IPA + 填 Apple ID → 自动签名安装到 iPhone；
 3. 手机「设置 → 通用 → VPN 与设备管理」里信任你的 Apple ID；
 4. 免费自签 7 天有效，可用 AltStore 自动续签，详见 `docs/iOS自签指南.md`。
@@ -153,7 +153,7 @@ Windows 用户推荐流程（无需 Mac、无需付费开发者账号）：
 | 版本 | 平台 | 内容 |
 | --- | --- | --- |
 | v1.1.9 | 双端 | 坐标系选择（WGS84/GCJ-02/BD-09，仅影响显示）；内容勾选面板（21 项，可全选/全不选）；补读品牌/光圈/快门/ISO/焦距/GPS 时间/软件；坐标小数位与南北东西半球；手动地址覆盖 |
-| v1.1.8 | iOS | 水印统一左下角并收小；解析服务手动单选（编辑页可一键更换）；补齐 App 图标（1024 + asset catalog，CI 硬校验） |
+| v1.2.1 | iOS | 水印统一左下角并收小；解析服务手动单选（编辑页可一键更换）；补齐 App 图标（1024 + asset catalog，CI 硬校验） |
 | v1.0.2 | Android | 与 iOS 对齐：模板左下角收小、逆地理单选 |
 | v1.1.5 | iOS | 画布水印层改 UIView 同步绘制，修复「只有选中框没水印」 |
 | v1.1.2 | iOS | 修复导入照片闪退（文字属性传 CGColor 导致 `__NSCFType set` 崩溃） |
