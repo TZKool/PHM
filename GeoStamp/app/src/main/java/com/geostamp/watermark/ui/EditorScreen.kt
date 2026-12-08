@@ -583,6 +583,7 @@ private fun ContentPanel(
     var title by remember(state.style?.title) { mutableStateOf(state.style?.title.orEmpty()) }
     var weather by remember(state.weather) { mutableStateOf(state.weather) }
     var temp by remember(state.temperature) { mutableStateOf(state.temperature) }
+    var customDraft by remember { mutableStateOf("") }
     val style = state.style ?: return
 
     Column(
@@ -606,7 +607,14 @@ private fun ContentPanel(
             CoordSystem.entries.forEach { sys ->
                 FilterChip(
                     selected = style.coordSystem == sys,
-                    onClick = { onStyle { s -> s.copy(coordSystem = sys) } },
+                    onClick = {
+                        onStyle { s ->
+                            s.copy(
+                                coordSystem = sys,
+                                hiddenKeys = s.hiddenKeys - "coordSys" - "latitude" - "longitude",
+                            )
+                        }
+                    },
                     label = { Text(sys.label, fontSize = 11.sp) },
                 )
             }
@@ -654,8 +662,42 @@ private fun ContentPanel(
                 color = AccentBlue, fontSize = 11.sp,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("自定义行", color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        style.customLines.forEachIndexed { idx, line ->
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(line, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(
+                    "删除", color = TextDim, fontSize = 12.sp,
+                    modifier = Modifier.clickable {
+                        onStyle { s -> s.copy(customLines = s.customLines.filterIndexed { i, _ -> i != idx }) }
+                    },
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = customDraft, onValueChange = { customDraft = it },
+                label = { Text("例如：项目名称 / 巡检人", fontSize = 11.sp) },
+                singleLine = true, modifier = Modifier.weight(1f),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+            )
+            Text(
+                "添加", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable {
+                    val t = customDraft.trim()
+                    if (t.isNotEmpty()) {
+                        onStyle { s -> s.copy(customLines = s.customLines + t) }
+                        customDraft = ""
+                    }
+                },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = weather, onValueChange = { weather = it; onWeather(it, temp) },

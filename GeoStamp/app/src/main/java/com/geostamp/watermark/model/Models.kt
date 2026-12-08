@@ -122,6 +122,8 @@ data class WatermarkStyle(
     val note: String = "",
     val title: String = "",
     val overrides: Map<String, String> = emptyMap(),
+    /** 用户自定义追加行（内容面板「添加自定义行」写入）。 */
+    val customLines: List<String> = emptyList(),
 )
 
 /** 一次拍摄的原始信息，全部来自 EXIF，不上传服务器。 */

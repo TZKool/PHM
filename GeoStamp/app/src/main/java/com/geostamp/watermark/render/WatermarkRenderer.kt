@@ -175,7 +175,9 @@ object WatermarkRenderer {
         style: WatermarkStyle,
         scale: Float,
         contentWidth: Float,
+        shiftY: Float = 0f,
     ) {
+        val ey = element.y - shiftY
         when (element.type) {
             "line" -> {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseColor(element.color) }
@@ -183,14 +185,14 @@ object WatermarkRenderer {
                 val h = max(element.h ?: element.size, 1f) * scale
                 val radius = min(w, h) / 2f
                 canvas.drawRoundRect(
-                    RectF(element.x * scale, element.y * scale, element.x * scale + w, element.y * scale + h),
+                    RectF(element.x * scale, ey * scale, element.x * scale + w, ey * scale + h),
                     radius, radius, paint,
                 )
             }
             "rect" -> {
                 val w = (element.w ?: 40f) * scale
                 val h = (element.h ?: 40f) * scale
-                val rect = RectF(element.x * scale, element.y * scale, element.x * scale + w, element.y * scale + h)
+                val rect = RectF(element.x * scale, ey * scale, element.x * scale + w, ey * scale + h)
                 element.fill?.let {
                     canvas.drawRoundRect(rect, element.radius * scale, element.radius * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = parseColor(it)
@@ -205,8 +207,8 @@ object WatermarkRenderer {
                     })
                 }
             }
-            "badge" -> drawBadge(canvas, element, template, data, style, scale)
-            else -> drawText(canvas, element, template, data, style, scale, contentWidth)
+            "badge" -> drawBadge(canvas, element, template, data, style, scale, shiftY)
+            else -> drawText(canvas, element, template, data, style, scale, contentWidth, shiftY)
         }
     }
 
@@ -217,7 +219,9 @@ object WatermarkRenderer {
         data: WatermarkData,
         style: WatermarkStyle,
         scale: Float,
+        shiftY: Float = 0f,
     ) {
+        val ey = element.y - shiftY
         val label = element.text ?: data.resolve(element.field)
         if (label.isBlank()) return
         val textSize = element.size * scale * style.fontScale
@@ -227,7 +231,7 @@ object WatermarkRenderer {
         val padY = element.paddingY * scale
         val w = textWidth + padX * 2
         val h = textSize + padY * 2
-        val rect = RectF(element.x * scale, element.y * scale, element.x * scale + w, element.y * scale + h)
+        val rect = RectF(element.x * scale, ey * scale, element.x * scale + w, ey * scale + h)
         canvas.drawRoundRect(rect, element.radius * scale, element.radius * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColor(element.fill ?: "#FFFFFF")
             this.style = Paint.Style.FILL
@@ -244,6 +248,7 @@ object WatermarkRenderer {
         style: WatermarkStyle,
         scale: Float,
         contentWidth: Float,
+        shiftY: Float = 0f,
     ) {
         val value = when {
             element.text != null -> element.text
@@ -253,7 +258,7 @@ object WatermarkRenderer {
 
         var textSize = element.size * scale * style.fontScale
         val boxX = element.x * scale
-        val boxTop = element.y * scale
+        val boxTop = (element.y - shiftY) * scale
         // 可用宽度按内容区裁一刀：模板里若把文字框写超出内边距，字会被面板 clip 切掉尾巴
         val available = contentWidth / scale - element.x
         val boxWidth = minOf(element.w ?: available, available)
