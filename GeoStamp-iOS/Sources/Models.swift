@@ -289,6 +289,8 @@ struct WatermarkStyle {
     var note: String = ""
     var title: String = ""
     var overrides: [String: String] = [:]
+    /// 用户自定义追加行（内容面板里「添加自定义行」写入）。
+    var customLines: [String] = []
 }
 
 // MARK: - 照片元信息

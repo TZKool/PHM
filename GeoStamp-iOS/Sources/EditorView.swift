@@ -637,6 +637,8 @@ struct ContentPanel: View {
     @State private var showContentList = true
     @State private var showFormat = true
     @State private var showManual = false
+    @State private var showCustomLines = true
+    @State private var customDraft = ""
 
     private var style: WatermarkStyle? { vm.style }
 
@@ -649,6 +651,7 @@ struct ContentPanel: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
                 contentSection
+                customLinesSection
                 coordSystemSection
                 formatSection
                 manualSection
@@ -716,6 +719,48 @@ struct ContentPanel: View {
             .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: 自定义行
+
+    private var customLinesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("自定义行", trailing: "\(vm.style?.customLines.count ?? 0) 行", expanded: $showCustomLines)
+            if showCustomLines {
+                ForEach(Array((vm.style?.customLines ?? []).enumerated()), id: \.offset) { index, line in
+                    HStack(spacing: 8) {
+                        Text(line)
+                            .font(.system(size: 13))
+                            .foregroundColor(Color.gsTextMain)
+                        Spacer(minLength: 0)
+                        Button {
+                            vm.removeCustomLine(at: index)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.system(size: 15))
+                                .foregroundColor(Color.gsTextDim)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color.gsSurface1, in: RoundedRectangle(cornerRadius: 10))
+                }
+                HStack(spacing: 8) {
+                    TextField("例如：项目名称 / 巡检人", text: $customDraft)
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.gsTextMain)
+                        .textFieldStyle(.roundedBorder)
+                    Button("添加") {
+                        vm.addCustomLine(customDraft)
+                        customDraft = ""
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(Color.gsAccent)
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     // MARK: 坐标系
@@ -837,6 +882,23 @@ struct ContentPanel: View {
                         .frame(width: 52)
                         Text("℃").font(.system(size: 12)).foregroundColor(Color.gsTextDim)
                     }
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: vm.settings.weatherIsAuto ? "wifi" : "pencil")
+                        .font(.system(size: 10))
+                        .foregroundColor(vm.settings.weatherIsAuto ? Color.gsAccentBlue : Color.gsTextDim)
+                    Text(vm.settings.weatherIsAuto
+                         ? "天气来自 Open-Meteo（按经纬度联网获取）"
+                         : "天气为手填值；填过后不再被联网值覆盖")
+                        .font(.system(size: 10))
+                        .foregroundColor(Color.gsTextDim)
+                    Spacer(minLength: 0)
+                    Button("联网获取") {
+                        vm.refreshWeatherManually()
+                    }
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(Color.gsAccentBlue)
+                    .buttonStyle(.plain)
                 }
                 HStack(spacing: 8) {
                     actionButton("重新解析地址") {

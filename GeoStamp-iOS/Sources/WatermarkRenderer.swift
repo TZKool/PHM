@@ -51,9 +51,13 @@ enum WatermarkRenderer {
         return base * 0.55 + CGFloat(lines) * base * 1.35
     }
 
+    static func customLineCount(style: WatermarkStyle) -> Int {
+        style.customLines.filter { !$0.isEmpty }.count
+    }
+
     /// 带额外行的定位（预览、选中框、导出共用，保证三者一致）。
     static func placement(template: Template, style: WatermarkStyle, data: WatermarkData, imageWidth: CGFloat, imageHeight: CGFloat) -> Placement {
-        let lines = extraLines(template: template, data: data).count
+        let lines = extraLines(template: template, data: data).count + customLineCount(style: style)
         return placement(
             template: template, style: style,
             imageWidth: imageWidth, imageHeight: imageHeight,
@@ -103,8 +107,16 @@ enum WatermarkRenderer {
         drawBackground(context, template: template, placement: placement, scale: scale)
         context.translateBy(x: padding, y: padding)
         let contentWidth = placement.width - padding * 2
+        // 未勾选的内容行不再占位：后续元素整体上移收拢，勾选变化立即可见
+        var shiftY: CGFloat = 0
         for element in template.elements {
-            drawElement(context, element: element, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth)
+            if !data.isVisible(element.field) {
+                if element.type == "text" {
+                    shiftY += cgf(element.size) * 1.35
+                }
+                continue
+            }
+            drawElement(context, element: element, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth, shiftY: shiftY)
         }
 
         // 勾选但模板没有对应元素的内容：按顺序追加在模板内容下方
@@ -112,10 +124,27 @@ enum WatermarkRenderer {
         if !extras.isEmpty {
             let base = cg(template.design.w) * 0.030
             let color = extraTextColor(template: template)
-            var y = cg(template.design.h) + base * 0.55
+            var y = cg(template.design.h) - shiftY + base * 0.55
             for line in extras {
                 let el = Element(
                     type: "text", field: nil, text: line.text,
+                    x: 0, y: Float(y),
+                    w: Float(cg(template.design.w) - cg(template.bg.padding) * 2),
+                    size: Float(base * 0.9), color: color, weight: 400,
+                    align: "left", maxLines: 1, autoShrink: true
+                )
+                drawElement(context, element: el, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth)
+                y += base * 1.35
+            }
+        }
+        // 用户自定义行：接在自动追加行之后
+        if !style.customLines.isEmpty {
+            let base = cg(template.design.w) * 0.030
+            let color = extraTextColor(template: template)
+            var y = cg(template.design.h) - shiftY + base * 0.55 + CGFloat(extras.count) * base * 1.35
+            for line in style.customLines where !line.isEmpty {
+                let el = Element(
+                    type: "text", field: nil, text: line,
                     x: 0, y: Float(y),
                     w: Float(cg(template.design.w) - cg(template.bg.padding) * 2),
                     size: Float(base * 0.9), color: color, weight: 400,
@@ -208,20 +237,21 @@ enum WatermarkRenderer {
         data: WatermarkData,
         style: WatermarkStyle,
         scale: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        shiftY: CGFloat = 0
     ) {
         switch element.type {
         case "line":
             let w = max(element.w ?? element.size, 1)
             let h = max(element.h ?? element.size, 1)
-            let rect = CGRect(x: cgf(element.x) * scale, y: cgf(element.y) * scale,
+            let rect = CGRect(x: cgf(element.x) * scale, y: (cgf(element.y) - shiftY) * scale,
                               width: cgf(w) * scale, height: cgf(h) * scale)
             context.setFillColor(parseColor(element.color))
             fillRoundRect(context, rect: rect, radius: min(rect.width, rect.height) / 2)
         case "rect":
             let w = element.w ?? 40
             let h = element.h ?? 40
-            let rect = CGRect(x: cgf(element.x) * scale, y: cgf(element.y) * scale,
+            let rect = CGRect(x: cgf(element.x) * scale, y: (cgf(element.y) - shiftY) * scale,
                               width: cgf(w) * scale, height: cgf(h) * scale)
             let radius = cgf(element.radius) * scale
             if let fill = element.fill {
@@ -234,13 +264,13 @@ enum WatermarkRenderer {
                 strokeRoundRect(context, rect: rect, radius: radius)
             }
         case "badge":
-            drawBadge(context, element: element, data: data, style: style, scale: scale)
+            drawBadge(context, element: element, data: data, style: style, scale: scale, shiftY: shiftY)
         default:
-            drawText(context, element: element, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth)
+            drawText(context, element: element, template: template, data: data, style: style, scale: scale, contentWidth: contentWidth, shiftY: shiftY)
         }
     }
 
-private static func drawBadge(_ context: CGContext, element: Element, data: WatermarkData, style: WatermarkStyle, scale: CGFloat) {
+private static func drawBadge(_ context: CGContext, element: Element, data: WatermarkData, style: WatermarkStyle, scale: CGFloat, shiftY: CGFloat = 0) {
         let label = element.text ?? data.resolve(element.field)
         if label.isEmpty { return }
         let textSize = cgf(element.size) * scale * cgf(style.fontScale)
@@ -250,7 +280,7 @@ private static func drawBadge(_ context: CGContext, element: Element, data: Wate
         let padX = cgf(element.paddingX) * scale
         let padY = cgf(element.paddingY) * scale
         let rect = CGRect(
-            x: cgf(element.x) * scale, y: cgf(element.y) * scale,
+            x: cgf(element.x) * scale, y: (cgf(element.y) - shiftY) * scale,
             width: textWidth + padX * 2, height: textSize + padY * 2
         )
         let radius = cgf(element.radius) * scale
@@ -272,14 +302,15 @@ private static func drawBadge(_ context: CGContext, element: Element, data: Wate
         data: WatermarkData,
         style: WatermarkStyle,
         scale: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        shiftY: CGFloat = 0
     ) {
         let value = element.text ?? data.resolve(element.field)
         if value.isEmpty { return }
 
         var textSize = cgf(element.size) * scale * cgf(style.fontScale)
         let boxX = cgf(element.x) * scale
-        let boxTop = cgf(element.y) * scale
+        let boxTop = (cgf(element.y) - shiftY) * scale
         let explicitWidth: CGFloat? = element.w.map { cgf($0) }
         // 可用宽度按内容区裁一刀：模板里若把文字框写超出内边距，字会被面板 clip 切掉尾巴
         let available = contentWidth / scale - cg(element.x)

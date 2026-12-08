@@ -137,7 +137,19 @@ final class EditorViewModel: ObservableObject {
     func setCoordFormat(_ f: CoordFormat) { mutateStyle { $0.coordFormat = f } }
     func setCoordSystem(_ s: CoordSystem) {
         guard style?.coordSystem != s else { return }
-        mutateStyle { $0.coordSystem = s }
+        mutateStyle { st in
+            st.coordSystem = s
+            // 模板没有坐标元素时，勾选「坐标系」让坐标行出现在水印里，切换才有可见反馈
+            let hasCoordElement = (template?.elements.contains { el in
+                guard let f = el.field else { return false }
+                return ContentItem.fieldOwner[f] == "coordSys" || f == "coords" || f == "latValue" || f == "lngValue"
+            }) ?? false
+            if !hasCoordElement {
+                st.hiddenKeys.remove("coordSys")
+                st.hiddenKeys.remove("latitude")
+                st.hiddenKeys.remove("longitude")
+            }
+        }
         rebuildThumbs()
         if meta?.hasGps == true {
             // 坐标基准变了，用新基准的坐标值再解析一次（地址一般不变，但显示值会变）
@@ -148,7 +160,26 @@ final class EditorViewModel: ObservableObject {
             geoMessage = "已切换到 \(s.rawValue)，水印坐标将按该基准换算"
         }
     }
-    func setDecimalDigits(_ n: Int) { mutateStyle { $0.decimalDigits = min(max(n, 1), 8) } }
+    func setDecimalDigits(_ n: Int) {
+        mutateStyle { $0.decimalDigits = min(max(n, 1), 8) }
+        rebuildThumbs()
+    }
+
+    /// 自定义行增删
+    func addCustomLine(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        mutateStyle { $0.customLines.append(t) }
+        rebuildThumbs()
+    }
+
+    func removeCustomLine(at index: Int) {
+        mutateStyle { s in
+            guard s.customLines.indices.contains(index) else { return }
+            s.customLines.remove(at: index)
+        }
+        rebuildThumbs()
+    }
 
     /// 勾选/取消某个内容项：未勾选的项在模板里对应字段一律不输出。
     func toggleContent(_ key: String) {
@@ -225,12 +256,30 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
+    /// 用户点「联网获取」：无视手填优先级，强制用联网值覆盖。
+    func refreshWeatherManually() {
+        guard let meta = meta, meta.hasGps else {
+            message = "照片没有 GPS，无法联网获取天气"
+            return
+        }
+        settings.allowAutoWeatherOverride()
+        Task {
+            await refreshWeather(forceOverride: true)
+            message = settings.weather.isEmpty ? "天气获取失败" : "天气已更新：\(settings.weather) \(settings.temperature)℃"
+        }
+    }
+
     /// 按经纬度联网取天气；有手填值时不动，失败静默保留原值。
-    private func refreshWeather() async {
+    private func refreshWeather(forceOverride: Bool = false) async {
         guard settings.autoWeather else { return }
         guard let meta = meta, meta.hasGps else { return }
-        guard settings.weather.isEmpty || settings.weatherIsAuto else { return }
-        guard let report = await WeatherService.fetch(lat: meta.lat, lng: meta.lng) else { return }
+        guard forceOverride || settings.weather.isEmpty || settings.weatherIsAuto else { return }
+        guard let report = await WeatherService.fetch(lat: meta.lat, lng: meta.lng) else {
+            // 联网失败：保留手填值，但明确告诉用户，而不是静默
+            message = "天气获取失败（网络或服务不可用），可在「内容」里手动填写"
+            Diagnostics.log("weather.fail", "fetch nil")
+            return
+        }
         settings.applyAutoWeather(report.condition, temperature: report.temperature)
         objectWillChange.send()
         rebuildThumbs()

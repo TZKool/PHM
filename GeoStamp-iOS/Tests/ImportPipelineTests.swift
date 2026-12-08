@@ -57,6 +57,42 @@ final class ImportPipelineTests: XCTestCase {
     }
 
     /// 文字必须真的画到像素上：只判断「图不为空」会漏掉静默丢字。
+    /// 勾选/取消内容项必须真的改变画面；自定义行必须真的画出来。
+    func testContentToggleChangesPixelsAndCustomLinesRender() throws {
+        let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 39.9087, lng: 116.3975)
+        let meta = ExifService.readMeta(from: data)
+        let template = try XCTUnwrap(TemplateRepository().load().first { $0.id == "coords_panel" })
+
+        var allOn = WatermarkStyle(templateId: template.id)
+        var allOff = allOn
+        allOff.hiddenKeys = Set(ContentItem.all.map(\.id))
+
+        let on = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: template,
+            data: WatermarkData(meta: meta, place: nil, report: nil, style: allOn),
+            style: allOn, imageSize: CGSize(width: 1080, height: 1440)
+        ))
+        let off = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: template,
+            data: WatermarkData(meta: meta, place: nil, report: nil, style: allOff),
+            style: allOff, imageSize: CGSize(width: 1080, height: 1440)
+        ))
+        let diff = PixelBuffer(on).differingPixels(from: PixelBuffer(off))
+        XCTAssertGreaterThan(diff, 3000, "全选与全不选画面几乎一样（差异 \(diff) 像素），勾选没有生效")
+
+        // 自定义行
+        allOn.customLines = ["巡检人：张三", "项目：滨江路改造"]
+        let withCustom = try XCTUnwrap(WatermarkRenderer.renderWatermarkOnly(
+            template: template,
+            data: WatermarkData(meta: meta, place: nil, report: nil, style: allOn),
+            style: allOn, imageSize: CGSize(width: 1080, height: 1440)
+        ))
+        XCTAssertGreaterThan(
+            PixelBuffer(withCustom).differingPixels(from: PixelBuffer(on)), 800,
+            "自定义行没有画出来"
+        )
+    }
+
     func testTextIsActuallyRasterized() throws {
         let data = try Fixture.jpeg(width: 1200, height: 1600, lat: 39.9087, lng: 116.3975)
         let meta = ExifService.readMeta(from: data)

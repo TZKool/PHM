@@ -103,6 +103,11 @@ final class SettingsStore: ObservableObject {
     }
 
     /// 自动天气写入：只有当前没有手填值时才覆盖，避免把用户输入冲掉。
+    /// 用户主动要求联网刷新时，允许覆盖手填值。
+    func allowAutoWeatherOverride() {
+        weatherIsAuto = true
+    }
+
     func applyAutoWeather(_ condition: String, temperature t: Double) {
         guard weather.isEmpty || weatherIsAuto else { return }
         let tempText = String(Int(t.rounded()))
